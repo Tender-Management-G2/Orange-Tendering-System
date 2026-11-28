@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orange Auth Academy</title>
+  <meta name="description" content="تعلّم كود Authentication و Face Recognition الحقيقي في Orange Tendering System خطوة بخطوة." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff7900'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EOA%3C/text%3E%3C/svg%3E" />
+  <!-- Optional web font; the site works offline with the system Arabic font. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="الدروس">
+      <div class="brand">
+        <a class="logo" href="#/home"><span class="mark">OA</span>Orange Auth Academy</a>
+        <small>Learn the Real Code — من التسجيل حتى تسجيل الدخول بالوجه، من كود مشروعك الحقيقي.</small>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-bar"><span></span></div>
+        <div class="progress-text"></div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <div class="search">
+          <span class="icon" aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" autocomplete="off" placeholder="ابحث باسم دالة أو ملف أو مصطلح… (اضغط /)" aria-label="بحث" />
+          <div class="search-results" id="searchResults"></div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="techToggle" checked /> إظهار التفاصيل التقنية</label>
+        <a class="btn sm" href="#/sim">▶ المحاكي</a>
+      </header>
+      <main class="content" id="content"></main>
+    </div>
+  </div>
+
+  <div class="drawer-back" id="drawerBack" onclick="OA.closeDrawer()"></div>
+  <aside class="drawer" id="drawer" aria-label="الدالة المستدعاة">
+    <div class="drawer-head">
+      <button class="btn sm" type="button" data-back onclick="OA.drawerBack()">← رجوع للدالة السابقة</button>
+      <span class="crumb"></span>
+      <button class="btn sm" type="button" onclick="OA.closeDrawer()">✕ إغلاق</button>
+    </div>
+    <div class="drawer-body"></div>
+  </aside>
+
+  <!-- Generated from the real project files (tools/extract-sources.mjs). -->
+  <script src="data/sources.js"></script>
+  <!-- Teaching content (data only, separate from the UI). -->
+  <script src="content/_init.js"></script>
+  <script src="content/builtins.js"></script>
+  <script src="content/docs-register.js"></script>
+  <script src="content/docs-otp.js"></script>
+  <script src="content/docs-pending.js"></script>
+  <script src="content/docs-face-front.js"></script>
+  <script src="content/docs-face-back.js"></script>
+  <script src="content/docs-login.js"></script>
+  <script src="content/docs-face-login.js"></script>
+  <script src="content/docs-models.js"></script>
+  <script src="content/lessons-1.js"></script>
+  <script src="content/lessons-2.js"></script>
+  <script src="content/lessons-3.js"></script>
+  <script src="content/scenarios.js"></script>
+  <script src="content/syntax.js"></script>
+  <script src="content/viva.js"></script>
+  <script src="content/security.js"></script>
+  <!-- UI -->
+  <script src="js/core.js"></script>
+  <script src="js/code.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/widgets.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/pages.js"></script>
+  <script>OA.start();</script>
+</body>
+</html>
