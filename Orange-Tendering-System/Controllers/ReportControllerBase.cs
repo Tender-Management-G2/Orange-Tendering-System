@@ -52,15 +52,17 @@ public abstract class ReportControllerBase(TenderWorkflowService workflow) : Con
         return png;
     }
     protected bool IsAjax => string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
-    protected async Task<IActionResult> Execute(int id, Func<Task> action)
+    protected async Task<IActionResult> Execute(int id, Func<Task> action, string? successUrl = null)
     {
         ValidateForm(); await action();
         // Orange Motion feedback for what was committed; id is the report here, the catalog needs its tender.
         var feedback = await OrangeWorkflowFeedback.For(this, workflow, await workflow.TenderIdForReport(id) ?? 0);
-        // Signing, voting and forwarding happen inside the tender popup: answer it with JSON instead of redirecting to a separate page.
-        if (IsAjax) return Json(new { ok = true, feedback = feedback?.ToJsonElement() });
+        // Popup actions normally refresh the tender in place.
+        if (IsAjax && successUrl is null) return Json(new { ok = true, feedback = feedback?.ToJsonElement() });
         if (feedback is not null) TempData.Orange(feedback);
         else TempData["ReportMessage"] = "The report lifecycle action was saved.";
+        if (successUrl is not null)
+            return IsAjax ? Json(new { ok = true, redirect = successUrl }) : LocalRedirect(successUrl);
         return RedirectToAction(nameof(Review), new { id });
     }
     private void ValidateForm()

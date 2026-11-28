@@ -212,7 +212,6 @@ public static class UiText
         ["Awarded transactions by supplier"] = "الترسيات حسب المورد",
         ["Tenders created by status"] = "المناقصات حسب الحالة",
         ["Awarded value by currency"] = "قيمة الترسيات حسب العملة",
-        ["Business & Maintenance"] = "الأعمال والصيانة",
         ["Invitations"] = "الدعوات",
         ["My Offers"] = "عروضي",
         ["Profile"] = "الملف الشخصي",

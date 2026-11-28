@@ -1,12 +1,8 @@
-@model (IReadOnlyList<Orange_Tendering_System.Services.ReportDefinition> Reports, AnalyticsFilter Filter, AnalyticsFilterForm? FilterForm)
+@model (IReadOnlyList<Orange_Tendering_System.Services.ReportDefinition> Reports, AnalyticsFilter Filter)
 <section class="ws-panel pg-panel analytics-catalog" id="analytics-reports" aria-labelledby="analytics-reports-title">
     <div class="analytics-insight-head analytics-catalog-title">
         <h2 id="analytics-reports-title"><svg viewBox="0 0 24 24" aria-hidden="true">@Html.Raw(WorkspaceNavigation.Icon("request"))</svg>@UiText.T(Context, "All reports")</h2>
     </div>
-    @if (Model.FilterForm != null)
-    {
-        <partial name="_AnalyticsFilters" model="Model.FilterForm" />
-    }
     @if (Model.Reports.Count == 0)
     {
         <p class="pg-hint">@UiText.T(Context, "There are no reports available for your roles.")</p>

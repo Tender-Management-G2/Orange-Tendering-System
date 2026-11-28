@@ -21,8 +21,12 @@ public sealed class ReportsController(ApplicationDbContext db, UserManager<Appli
         return RedirectToAction("Index", "Statistics", new { area = "TopCommittee" });
     }
 
-    [HttpGet("/Analytics", Order = -1), TopCommitteeReportsRoute]
-    public Task<IActionResult> ExistingSidebarEntry() => Index();
+    [HttpGet]
+    public IActionResult Review(int id) => RedirectToAction(nameof(SignedReportsController.Review), "SignedReports", new { id });
+
+    [HttpGet]
+    public IActionResult Pdf(int id, bool download = false) =>
+        RedirectToAction(nameof(SignedReportsController.Pdf), "SignedReports", new { id, download });
 
     public async Task<IActionResult> ExportExcel()
     {

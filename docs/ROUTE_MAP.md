@@ -79,7 +79,7 @@ must also be checked when business logic is added.
 | `/EvaluationCommittee/Evaluations/AiAnalysis/{id?}` | EvaluationCommittee/EvaluationsController → AiAnalysis | `Areas/EvaluationCommittee/Views/Evaluations/AiAnalysis.cshtml` | Role: Evaluation Committee |
 | `/EvaluationCommittee/Evaluations/History/{id?}` | EvaluationCommittee/EvaluationsController → History | `Areas/EvaluationCommittee/Views/Evaluations/History.cshtml` | Role: Evaluation Committee |
 | `/EvaluationCommittee/Reports/Unified/{id?}` | EvaluationCommittee/ReportsController → Unified | `Areas/EvaluationCommittee/Views/Reports/Unified.cshtml` | Role: Evaluation Committee |
-| `/SourcingManager` | SourcingManager/DashboardController → Index | `Areas/SourcingManager/Views/Dashboard/Index.cshtml` | Role: Sourcing Manager |
+| `/SourcingManager` | SourcingManager/ManagerDashboardController → Index | `Areas/SourcingManager/Views/ManagerDashboard/Index.cshtml` | Role: Sourcing Manager. `/SourcingManager/Dashboard` redirects here. |
 | `/SourcingManager/Reports` | SourcingManager/ReportsController → Index | `Areas/SourcingManager/Views/Reports/Index.cshtml` | Role: Sourcing Manager |
 | `/SourcingManager/Reports/Review/{id?}` | SourcingManager/ReportsController → Review | `Areas/SourcingManager/Views/Reports/Review.cshtml` | Role: Sourcing Manager |
 | `/SourcingManager/Reports/Approve/{id?}` | SourcingManager/ReportsController → Approve | `Areas/SourcingManager/Views/Reports/Approve.cshtml` | Role: Sourcing Manager |
@@ -99,7 +99,7 @@ must also be checked when business logic is added.
 | `/Notifications` | NotificationsController → Index | `Views/Notifications/Index.cshtml` | Any signed-in user ([Authorize]) |
 | `/Clarifications` | ClarificationsController → Index | `Views/Clarifications/Index.cshtml` | Any signed-in user ([Authorize]) |
 | `/Clarifications/Details/{id?}` | ClarificationsController → Details | `Views/Clarifications/Details.cshtml` | Any signed-in user ([Authorize]) |
-| `/Analytics` | AnalyticsController → Index | `Views/Analytics/Index.cshtml` | Roles: Admin, Sourcing Officer, Sourcing Manager, Top Committee |
+| `/Analytics/Catalog` | AnalyticsController → Catalog | `Views/Analytics/Catalog.cshtml` | Roles: Admin, Sourcing Officer, Sourcing Manager, Top Committee |
 | `/Analytics/PurchaseRequests` | AnalyticsController → PurchaseRequests | `Views/Analytics/PurchaseRequests.cshtml` | Roles: Admin, Sourcing Officer, Sourcing Manager, Top Committee |
 | `/Analytics/Tenders` | AnalyticsController → Tenders | `Views/Analytics/Tenders.cshtml` | Roles: Admin, Sourcing Officer, Sourcing Manager, Top Committee |
 | `/Analytics/Suppliers` | AnalyticsController → Suppliers | `Views/Analytics/Suppliers.cshtml` | Roles: Admin, Sourcing Officer, Sourcing Manager, Top Committee |

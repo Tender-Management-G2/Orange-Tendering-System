@@ -11,7 +11,7 @@ using System.Security.Claims;
 namespace Orange_Tendering_System.Controllers
 {
     [Authorize(Roles = SystemRoles.Admin)]
-    public class HayaAdminReportsController(HayaReportingService reports, HayaReportExport export, AdminService admin, TenderWorkflowService workflow, DocumentWatermarkService watermarks) : Controller
+    public class HayaAdminReportsController(HayaReportingService reports, HayaReportExport export, DocumentWatermarkService watermarks) : Controller
     {
         // Who may open which report. Admin takes no part in evaluations; management statistics belong to the Top Committee.
         public static readonly Dictionary<string, string[]> Audience = new()
@@ -37,17 +37,6 @@ namespace Orange_Tendering_System.Controllers
                 Dashboard = await reports.BuildAsync("analytics-dashboard"),
                 Reports = available.Where(x => x.Key != "analytics-dashboard").ToList()
             });
-        }
-
-        [Authorize(Roles = SystemRoles.Admin)]
-        public async Task<IActionResult> Business()
-        {
-            var model = await admin.GetBusinessOverviewAsync();
-            var evaluation = await workflow.StandingCommittee("Evaluation", User);
-            var top = await workflow.StandingCommittee("Top", User);
-            model.EvaluationReadySeats = evaluation.Slots.Count(x => x.SelectedId != null && x.Candidates.Any(c => c.Value == x.SelectedId));
-            model.TopReadySeats = top.Slots.Count(x => x.SelectedId != null && x.Candidates.Any(c => c.Value == x.SelectedId));
-            return View("~/Views/Analytics/AdminOverview.cshtml", model);
         }
 
         public async Task<IActionResult> PurchaseRequests([FromQuery] HayaReportFilters filters)

@@ -26,5 +26,5 @@ public sealed record DashboardKpi(string Label, int Value, string Icon, string C
 public sealed record DashboardActivity(string Title, string Context, string Time, string? Link = null);
 public sealed record DashboardInvitation(string Reference, string Title, string Deadline, string Status);
 public sealed record DashboardStatus(string Label, int Count, string Color);
-public sealed record DashboardTender(string Reference, string Title, string Status, int? Progress);
+public sealed record DashboardTender(int Id, string Reference, string Title, string Status, int? Progress);
 public sealed record DashboardPoint(string Label, int Value);

@@ -59,7 +59,6 @@ public sealed record AnalyticsDashboard(DateTime GeneratedAt, AnalyticsFilter Fi
     IReadOnlyList<AnalyticsMetric> Metrics, IReadOnlyList<AnalyticsBar> RequestStatuses, IReadOnlyList<AnalyticsBar> TenderStatuses,
     IReadOnlyList<AnalyticsBar> Departments, double? AverageApprovalDays, IReadOnlyList<AnalyticsApprovalMonth> ApprovalMonths,
     IReadOnlyList<AnalyticsSupplierAward> TopSuppliers, int TotalSupplierAwards, IReadOnlyList<AnalyticsMetric> Followups);
-public sealed record AnalyticsDashboardPage(AnalyticsFilterForm Filters, AnalyticsDashboard Dashboard);
 public sealed record AnalyticsReportPage(AnalyticsFilterForm Filters, ReportModel Report, int Table, int Page);
 public sealed record AnalyticsAccessRow(string Key, string Title, string Role, bool Allowed);
 public sealed record AnalyticsReadScope(bool IsAdmin, bool IsGlobalOfficer = false, string? UserId = null, bool Manager = false, bool Executive = false)

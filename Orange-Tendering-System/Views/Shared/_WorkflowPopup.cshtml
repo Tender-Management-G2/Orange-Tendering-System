@@ -10,6 +10,7 @@
     // The tender workflow popup. Everything shown is read from the stored workflow; every action posts to the same endpoints as before
     // (the server re-checks every rule). The page tells the user what to do NOW and keeps the rest short and readable.
     var area = ViewContext.RouteData.Values["area"]?.ToString();
+    var reportController = area == "TopCommittee" ? "SignedReports" : "Reports";
     var id = Model.Tender.Id;
     var w = Model.Weights;
     var s = Model.Session;
@@ -327,7 +328,7 @@
                         <div><dt>@L("Total Score", "الدرجة الإجمالية")</dt><dd><span class="wz-score">@(wzWinner != null ? wzWinner.Score.ToString("0.0") : "—")</span></dd></div>
                         <div><dt>@L("Committee Result", "نتيجة اللجنة")</dt><dd>@Model.Ranking.Count @L("suppliers evaluated", "موردين تم تقييمهم") · @wzSignatures/4 @L("signatures", "توقيعات")</dd></div>
                         @if (status == TenderStatus.Awarded) { <div><dt>@L("Award Date", "تاريخ الترسية")</dt><dd>@WzTime(Model.Tender.AwardedAt)</dd></div><div><dt>@L("Award Reference", "مرجع الترسية")</dt><dd>AWD-@id.ToString("0000")</dd></div> }
-                        @if (rv != null) { <div><dt>@L("Evaluation Report", "تقرير التقييم")</dt><dd><a class="wz-ghost wz-link" data-no-modal href="@Url.Action("Pdf", "Reports", new { area, id = rv.Report.Id })" target="_blank" rel="noopener">&#128065; @L("View Report", "عرض التقرير")</a></dd></div> }
+                        @if (rv != null) { <div><dt>@L("Evaluation Report", "تقرير التقييم")</dt><dd><a class="wz-ghost wz-link" data-no-modal href="@Url.Action("Pdf", reportController, new { area, id = rv.Report.Id })" target="_blank" rel="noopener">&#128065; @L("View Report", "عرض التقرير")</a></dd></div> }
                     </dl>
                     <div class="wz-actions">
                         @if (wzManager && status == TenderStatus.ManagerReview) { <a class="wz-primary wz-link" data-no-modal asp-area="SourcingManager" asp-controller="Workflow" asp-action="ExecutiveSummary" asp-route-id="@id">@L("Review & Sign", "مراجعة وتوقيع") <span aria-hidden="true">&rarr;</span></a> }
@@ -663,7 +664,7 @@
                     <h3>@L("Send Recommendation to Manager", "إرسال التوصية إلى المدير")</h3><p class="wz-lead">@L("Submit the committee result and recommend the winning supplier.", "قدّم نتيجة اللجنة ورشّح المورد الفائز.")</p>
                     <dl class="wz-rows"><div><dt>@L("Recommended Supplier", "المورد الموصى به")</dt><dd class="wz-strong">@(wzWinner != null ? BidSupplier(wzWinner.BidId) : "—")</dd></div><div><dt>@L("Total Score", "الدرجة الإجمالية")</dt><dd><span class="wz-score is-win">@(wzWinner != null ? wzWinner.Score.ToString("0.0") : "—")</span></dd></div><div><dt>@L("Committee signatures", "تواقيع اللجنة")</dt><dd>@wzSignatures / 4</dd></div></dl>
                     <div class="wz-actions">
-                        @if (rv != null) { <a class="wz-ghost wz-link" data-no-modal href="@Url.Action("Pdf", "Reports", new { area, id = rv.Report.Id })" target="_blank" rel="noopener">&#128065; @L("View Report", "عرض التقرير")</a> }
+                        @if (rv != null) { <a class="wz-ghost wz-link" data-no-modal href="@Url.Action("Pdf", reportController, new { area, id = rv.Report.Id })" target="_blank" rel="noopener">&#128065; @L("View Report", "عرض التقرير")</a> }
                         @if (rv != null && rv.CanForward) { <form asp-area="SourcingOfficer" asp-controller="Reports" asp-action="Forward" asp-route-id="@rv.Report.Id" method="post" class="wp-form"><button class="wz-primary" data-confirm="@L("Send the signed report to the Sourcing Manager?", "هل تريد إرسال التقرير الموقّع إلى مدير التوريد؟")">@L("Send to Manager", "إرسال إلى المدير") <span aria-hidden="true">&rarr;</span></button></form> }
                         else { <small class="wz-note">@(status == TenderStatus.Evaluation ? L("Available when all four members have signed the report.", "متاح عند توقيع الأعضاء الأربعة على التقرير.") : "")</small> }
                     </div>
@@ -1074,7 +1075,7 @@
         @if (rv != null)
         {
             var mySigned = rv.Signatures.Any(x => x.UserId == rv.UserId && x.Stage == (rv.CanVoteTop ? ReportSigningStage.Top : ReportSigningStage.Evaluation));
-            var pdfUrl = Url.Action("Pdf", area == "TopCommittee" ? "SignedReports" : "Reports", new { area, id = rv.Report.Id });
+            var pdfUrl = Url.Action("Pdf", reportController, new { area, id = rv.Report.Id });
             // Signing needs a recorded view of this exact PDF version (ReportDocumentService.Sign). If this person has not opened it yet,
             // the popup opens the preview itself and keeps the signing buttons locked until the PDF has loaded.
             var mustSign = (rv.CanSignCommittee && !mySigned) || rv.CanReviewManager || (rv.CanVoteTop && !mySigned);
@@ -1083,7 +1084,7 @@
                 && x.UserId == rv.UserId && x.Action == "ProtectedReportViewed" && x.NewValues != null && x.NewValues.Contains(rv.Report.PdfSha256));
             <div class="wp-actions wp-report" data-needs-view="@(viewedReport ? null : "1")">
                 @if (!viewedReport) { <p class="wp-hint" data-view-note>Read the report below first. Signing unlocks as soon as the PDF has opened.</p> }
-                <div class="wp-reportbar"><button type="button" class="wp-ghost" data-preview="@pdfUrl">@L("View Committee Report", "عرض تقرير اللجنة")</button><a class="wp-ghost wp-link" data-no-modal download href="@Url.Action("Pdf", area == "TopCommittee" ? "SignedReports" : "Reports", new { area, id = rv.Report.Id, download = true })">@L("Download PDF", "تنزيل PDF")</a></div>
+                <div class="wp-reportbar"><button type="button" class="wp-ghost" data-preview="@pdfUrl">@L("View Committee Report", "عرض تقرير اللجنة")</button><a class="wp-ghost wp-link" data-no-modal download href="@Url.Action("Pdf", reportController, new { area, id = rv.Report.Id, download = true })">@L("Download PDF", "تنزيل PDF")</a></div>
                 <div class="wp-preview" hidden></div>
                 @if (s?.State == SessionState.ReportDraft)
                 {
@@ -1149,7 +1150,7 @@
                 @if (rv.CanReturn && (rv.CanReviewManager || rv.CanVoteTop))
                 {
                     <details class="wp-opt"><summary>Return the report for revision</summary>
-                        <form asp-area="@area" asp-controller="@(area == "TopCommittee" ? "SignedReports" : "Reports")" asp-action="Return" asp-route-id="@rv.Report.Id" method="post" class="wp-form"><input name="RequestId" type="hidden" value="@Guid.NewGuid()" /><input name="DocumentHash" type="hidden" value="@rv.Report.PdfSha256" />
+                        <form asp-area="@area" asp-controller="@reportController" asp-action="Return" asp-route-id="@rv.Report.Id" method="post" class="wp-form"><input name="RequestId" type="hidden" value="@Guid.NewGuid()" /><input name="DocumentHash" type="hidden" value="@rv.Report.PdfSha256" />
                             <div class="wp-cols"><label>Send it back to<select name="Target" required><option value="SourcingOfficer">Assigned Sourcing Officer</option><option value="ReportAuthor">Original report author</option></select></label><label>What needs correcting<select name="Correction" required><option value="NarrativeOnly">Narrative clarification only</option><option value="Weights">Approved evaluation weights - policy blocked</option><option value="SupplierBid">Deadline-locked supplier bid - policy blocked</option><option value="FinalScores">Finalized committee scores - policy blocked</option></select></label></div>
                             <label>Feedback<textarea name="Feedback" maxlength="4000" required rows="2" data-fv-label="Feedback"></textarea></label>
                             <label>Required corrective action<textarea name="RequiredAction" maxlength="4000" required rows="2" data-fv-label="Corrective action" data-fv-label-ar="الإجراء التصحيحي"></textarea></label>
@@ -1157,7 +1158,7 @@
                 }
                 @if (rv.CanReviewManager || rv.CanVoteTop)
                 {
-                    <p class="wp-hint"><a data-no-modal asp-area="@area" asp-controller="@(area == "TopCommittee" ? "SignedReports" : "Reports")" asp-action="Review" asp-route-id="@rv.Report.Id">Open the full report page (signatures, receipts and version history)</a></p>
+                    <p class="wp-hint"><a data-no-modal asp-area="@area" asp-controller="@reportController" asp-action="Review" asp-route-id="@rv.Report.Id">Open the full report page (signatures, receipts and version history)</a></p>
                 }
                 @if (rv.CanForward)
                 {
@@ -1377,7 +1378,7 @@
                 @if (rv != null)
                 {
                     <div class="wp-report">
-                        <div class="wp-reportbar"><a class="wp-primary wp-link" data-no-modal download href="@Url.Action("Pdf", area == "TopCommittee" ? "SignedReports" : "Reports", new { area, id = rv.Report.Id, download = true })">&#11015; Download the report (PDF)</a><button type="button" class="wp-ghost" data-preview="@Url.Action("Pdf", area == "TopCommittee" ? "SignedReports" : "Reports", new { area, id = rv.Report.Id })">Preview it here</button></div>
+                        <div class="wp-reportbar"><a class="wp-primary wp-link" data-no-modal download href="@Url.Action("Pdf", reportController, new { area, id = rv.Report.Id, download = true })">&#11015; Download the report (PDF)</a><button type="button" class="wp-ghost" data-preview="@Url.Action("Pdf", reportController, new { area, id = rv.Report.Id })">Preview it here</button></div>
                         <div class="wp-preview" hidden></div>
                     </div>
                 }

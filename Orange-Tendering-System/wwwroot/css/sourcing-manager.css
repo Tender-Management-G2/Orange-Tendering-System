@@ -33,6 +33,8 @@
 
 
 
+[data-workspace-role="Sourcing Manager"] .dash-card-link:focus-visible{outline-offset:-3px}
+
 /* Final committee response and topbar notifications */
 [data-workspace-role="Sourcing Manager"] .sm-final-hero,[data-workspace-role="Sourcing Manager"] .sm-final-actions{display:flex;align-items:center;justify-content:space-between;gap:24px;background:linear-gradient(110deg,#ff790018,var(--ws-surface) 55%)}
 [data-workspace-role="Sourcing Manager"] .sm-final-hero h2,[data-workspace-role="Sourcing Manager"] .sm-final-actions h2{margin:0}

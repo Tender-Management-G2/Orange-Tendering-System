@@ -349,6 +349,11 @@
         ajax(form.action, { method: 'POST', body: fd }).then(function (r) {
             var json = (r.headers.get('content-type') || '').indexOf('json') > -1;
             return (json ? r.json() : r.text()).then(function (d) {
+                if (r.ok && json && d.ok && d.redirect) {
+                    if (motion) motion.cancel();
+                    window.location.assign(d.redirect);
+                    return;
+                }
                 if (json && d.ok) { dirty = true; return ajax(lastUrl).then(function (r2) { return r2.text(); }).then(function (html) { render(html, keep); body.scrollTop = 0; if (motion) motion.finish(d.feedback || { title: 'Changes saved', variant: 'save', mode: 'toast' }); }); }
                 if (motion) motion.cancel();
                 if (json) { form.querySelectorAll('button').forEach(function (b) { b.disabled = false; }); if (btn) btn.textContent = label; showError(d.error || 'The action was rejected.'); return; }

@@ -1,5 +1,5 @@
 @using Orange_Tendering_System.Services
-@model IReadOnlyList<ReportDefinition>
+@model (IReadOnlyList<ReportDefinition> Reports, AnalyticsFilter Filter)
 @{
     Layout = WorkspaceNavigation.LayoutFor(User);
     ViewData["Title"] = "Reports & Analytics";
@@ -9,4 +9,4 @@
     <link rel="stylesheet" href="~/css/analytics.css" asp-append-version="true" />
 }
 <partial name="_PageHeader" />
-<partial name="_ReportCatalog" model="(Model, new AnalyticsFilter(), (AnalyticsFilterForm?)null)" />
+<partial name="_ReportCatalog" model="Model" />

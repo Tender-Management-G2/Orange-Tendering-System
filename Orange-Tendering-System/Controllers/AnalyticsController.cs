@@ -15,7 +15,7 @@ namespace Orange_Tendering_System.Controllers;
 [Authorize(Roles = SystemRoles.Admin + "," + SystemRoles.SourcingOfficer + "," + SystemRoles.SourcingManager + "," + TopExecutiveRoles.Allowed)]
 [AutoValidateAntiforgeryToken]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class AnalyticsController(ReportingService reports, ReportExport export, AdminService admin, TenderWorkflowService workflow,
+public sealed class AnalyticsController(ReportingService reports, ReportExport export, TenderWorkflowService workflow,
     ApplicationDbContext db, AuditLogService audit, ReportAccessService access, FinalTenderContractService contracts) : Controller
 {
     private bool IsAdmin => User.IsInRole(SystemRoles.Admin);
@@ -23,39 +23,13 @@ public sealed class AnalyticsController(ReportingService reports, ReportExport e
     private bool CanUseReports => !User.IsInRole(SystemRoles.Supplier);
 
     [HttpGet]
-    public async Task<IActionResult> Index([FromQuery] AnalyticsFilter filter, CancellationToken ct)
+    public async Task<IActionResult> Catalog([FromQuery] AnalyticsFilter filter, CancellationToken ct)
     {
         if (!CanUseReports) return Forbid();
-        if (!IsAdmin) return await Catalog(ct);
         if (!ModelState.IsValid) return BadRequest(ModelState);
-        return View("Dashboard", new AnalyticsDashboardPage(await reports.FilterFormAsync(nameof(Index), filter, ct), await reports.DashboardAsync(filter, ct)));
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> Catalog(CancellationToken ct)
-    {
-        if (!CanUseReports) return Forbid();
         var allowed = await access.AvailableAsync(User, ct);
-        return View("Index", ReportingService.Catalog.Where(r => allowed.Contains(r.Key)).ToList());
-    }
-
-    [HttpGet, Authorize(Roles = SystemRoles.Admin)]
-    public async Task<IActionResult> DashboardData([FromQuery] AnalyticsFilter filter, CancellationToken ct)
-    {
-        if (!CanUseReports) return Forbid();
-        if (!ModelState.IsValid) return BadRequest(ModelState);
-        return PartialView("_DashboardData", await reports.DashboardAsync(filter, ct));
-    }
-
-    [HttpGet, Authorize(Roles = SystemRoles.Admin)]
-    public async Task<IActionResult> Maintenance()
-    {
-        var model = await admin.GetBusinessOverviewAsync();
-        var evaluation = await workflow.StandingCommittee("Evaluation", User);
-        var top = await workflow.StandingCommittee("Top", User);
-        model.EvaluationReadySeats = evaluation.Slots.Count(x => x.SelectedId != null && x.Candidates.Any(c => c.Value == x.SelectedId));
-        model.TopReadySeats = top.Slots.Count(x => x.SelectedId != null && x.Candidates.Any(c => c.Value == x.SelectedId));
-        return View("AdminOverview", model);
+        IReadOnlyList<ReportDefinition> catalog = ReportingService.Catalog.Where(r => allowed.Contains(r.Key)).ToList();
+        return View((catalog, filter));
     }
 
     [HttpGet]

@@ -29,12 +29,7 @@ namespace Orange_Tendering_System.Areas.SourcingManager.Controllers
         // GET /SourcingManager/Reports. TODO: query the data in a service and pass a view model.
         public async Task<IActionResult> Index(string? search, string? status, bool forwarding = false)
         {
-            var officerReportsQuery = _context.TenderReports
-                .Include(r => r.TenderRound)
-                    .ThenInclude(tr => tr.Tender)
-                .Include(r => r.CreatedByUser)
-                .Where(r => r.ReportType == ReportType.FullEvaluation &&
-                            r.Status != ReportStatus.Draft);
+            var officerReportsQuery = SourcingManagerReportQueries.ForReviewList(_context, User.FindFirstValue(ClaimTypes.NameIdentifier));
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -49,6 +44,9 @@ namespace Orange_Tendering_System.Areas.SourcingManager.Controllers
             }
 
             var officerReports = await officerReportsQuery
+                .Include(r => r.TenderRound)
+                    .ThenInclude(tr => tr.Tender)
+                .Include(r => r.CreatedByUser)
                 .OrderByDescending(r => r.SubmittedAt)
                 .AsNoTracking()
                 .ToListAsync();

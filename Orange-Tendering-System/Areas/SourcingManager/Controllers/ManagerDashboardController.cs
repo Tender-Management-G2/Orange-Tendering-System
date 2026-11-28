@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Orange_Tendering_System.Data;
 using Orange_Tendering_System.Models;
 using Orange_Tendering_System.Models.Entities;
+using Orange_Tendering_System.Services;
 using Orange_Tendering_System.ViewModels;
 using System.Security.Claims;
 
@@ -35,9 +36,8 @@ namespace Orange_Tendering_System.Areas.SourcingManager.Controllers
                 return Challenge();
             }
 
-            // Count FullEvaluation reports by status
-            var reportCounts = await _context.TenderReports
-                .Where(r => r.ReportType == ReportType.FullEvaluation)
+            // Match the reports list, which starts with reports submitted for review.
+            var reportCounts = await SourcingManagerReportQueries.ForReviewList(_context, userId)
                 .GroupBy(r => r.Status)
                 .Select(g => new
                 {
@@ -59,63 +59,27 @@ namespace Orange_Tendering_System.Areas.SourcingManager.Controllers
             var rejected = CountReports(ReportStatus.Rejected);
             var returned = CountReports(ReportStatus.Returned);
 
-
-            // Reports waiting for manager review
-            var pendingReports = await _context.TenderReports
-                .Include(r => r.TenderRound)
-                    .ThenInclude(tr => tr.Tender)
-                .Where(r =>
-                    r.ReportType == ReportType.FullEvaluation &&
-                    r.Status == ReportStatus.Submitted)
-                .OrderByDescending(r => r.SubmittedAt)
-                .Take(5)
-                .AsNoTracking()
-                .ToListAsync();
-
-            // Accepted reports that have not been forwarded yet
-            var acceptedReports = await _context.TenderReports
-                .Include(r => r.TenderRound)
-                    .ThenInclude(tr => tr.Tender)
-                .Where(r =>
-                    r.ReportType == ReportType.FullEvaluation &&
-                    r.Status == ReportStatus.Accepted &&
-                    !_context.TenderReports.Any(s =>
-                        s.ReportType == ReportType.ExecutiveSummary &&
-                        s.PreviousReportId == r.Id &&
-                        s.Status == ReportStatus.Submitted))
-                .OrderByDescending(r => r.ReviewedAt)
-                .Take(5)
-                .AsNoTracking()
-                .ToListAsync();
+            var ongoing = await InternalDashboardService.FindOngoingTenderAsync(
+                _context.Tenders.AsNoTracking().Where(t => t.CommitteeMembers.Any(member =>
+                    member.UserId == userId && member.CommitteeType == CommitteeType.Evaluation &&
+                    member.Responsibility == CommitteeResponsibility.SourcingManager)));
 
             // Decisions made by the current manager
             var recentDecisions = await _context.TenderReports
-                .Include(r => r.TenderRound)
-                    .ThenInclude(tr => tr.Tender)
                 .Where(r =>
                     r.ReportType == ReportType.FullEvaluation &&
                     r.ReviewedByUserId == userId &&
                     r.ReviewedAt != null)
                 .OrderByDescending(r => r.ReviewedAt)
+                .ThenByDescending(r => r.Id)
                 .Take(5)
-                .AsNoTracking()
+                .Select(r => new { r.Id, r.Status, r.TenderRound.Tender.Title, r.ReviewedAt })
                 .ToListAsync();
-
-            var tasks = pendingReports
-                .Select(r => new DashboardTask(
-                    $"Review Report #{r.Id}",
-                    r.TenderRound.Tender.Title,
-                    "Pending Review"))
-                .Concat(acceptedReports.Select(r => new DashboardTask(
-                    $"Forward Report #{r.Id}",
-                    r.TenderRound.Tender.Title,
-                    "Ready to Forward")))
-                .ToList();
 
             var activities = recentDecisions
                 .Select(r => new DashboardActivity(
                     $"Report #{r.Id} - {r.Status}",
-                    r.TenderRound.Tender.Title,
+                    r.Title,
                     r.ReviewedAt?.ToLocalTime()
                         .ToString("yyyy-MM-dd HH:mm") ?? "—"
                 ))
@@ -137,7 +101,8 @@ namespace Orange_Tendering_System.Areas.SourcingManager.Controllers
                     ["reports-total"] = reportCounts.Sum(r => r.Count)
                 },
 
-                Tasks = tasks,
+                OngoingTender = ongoing == null ? null : InternalDashboardService.DescribeTender(ongoing),
+                CurrentWorkflowStage = ongoing == null ? null : InternalDashboardService.Stage(ongoing.Status),
 
                 Activities = activities,
 
