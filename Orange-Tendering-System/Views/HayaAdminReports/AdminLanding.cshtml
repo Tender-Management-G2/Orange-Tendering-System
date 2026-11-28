@@ -37,6 +37,11 @@
 }
 <partial name="_PageHeader" />
 
+<div class="pg-actions">
+    <a class="pg-btn" asp-area="" asp-controller="Analytics" asp-action="Access">@UiText.T(Context, "Manage report access")</a>
+    <a class="pg-btn" asp-area="" asp-controller="Analytics" asp-action="Contracts">@UiText.T(Context, "Add final contract")</a>
+</div>
+
 <section class="dash-metrics admin-management-stats" aria-label="Reports summary">
     <a asp-action="PurchaseRequests" class="dash-metric dash-orange ra-kpi-link">
         <span class="dash-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24">@Html.Raw(Icon("requests"))</svg></span>

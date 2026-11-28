@@ -7,7 +7,6 @@
     const clear = form.querySelector("[data-analytics-clear]");
     let filterRequest;
     let searchTimer;
-    let refreshing = false;
     let historyUrl = new URL(window.location.href);
 
     function cancelFilter() {
@@ -113,27 +112,4 @@
         }
     });
     form.querySelector("[data-analytics-apply]").hidden = true;
-
-    async function refresh() {
-        const panel = page.querySelector("[data-analytics-live]");
-        if (!panel?.dataset.source || refreshing || filterRequest || document.hidden || panel.contains(document.activeElement)) return;
-        refreshing = true;
-        try {
-            const response = await fetch(panel.dataset.source, { credentials: "same-origin", cache: "no-store", redirect: "error" });
-            if (!response.ok) return;
-            const content = await response.text();
-            if (panel.isConnected && !filterRequest && !panel.contains(document.activeElement) && !window.getSelection()?.toString()) {
-                panel.innerHTML = content;
-            }
-        } catch {
-            // Keep the last successful snapshot and retry on the next interval.
-        } finally {
-            refreshing = false;
-        }
-    }
-
-    if (page.querySelector("[data-analytics-live]")) {
-        window.setInterval(refresh, 60_000);
-        document.addEventListener("visibilitychange", refresh);
-    }
 })();

@@ -5,7 +5,6 @@ All source changes are confined to `Areas/TopCommittee`. Both pages use the exis
 ## Pages and actions
 
 - `/TopCommittee/Reports` — Reports & Analytics – Top Committee.
-- `/Analytics` — role-constrained alias serving the same Reports view to Top Committee users, allowing the existing Sidebar link to work without editing shared navigation. Other roles retain the shared route.
 - `/TopCommittee/Statistics` and `/TopCommittee/Statistics/FullSystem` — Full System Statistics.
 - Each controller has `ExportExcel` and `ExportPdf` actions for its own report.
 - `/TopCommittee/Statistics/Management` preserves the earlier supplier award/currency details. The existing `Export` action remains available for that report.
@@ -14,7 +13,6 @@ All source changes are confined to `Areas/TopCommittee`. Both pages use the exis
 ## Created files
 
 - Controllers/ReportsController.cs
-- Controllers/TopCommitteeReportsRouteAttribute.cs
 - Services/TopCommitteeReportingService.cs
 - Services/ReportingWorkbook.cs
 - Services/ReportingExport.cs
@@ -81,9 +79,9 @@ The schema does not store an evaluation SLA/planned completion deadline, so true
 
 - Application build: succeeded with zero errors and zero warnings using Area-local intermediate/output directories.
 - Eleven offline/SQL read-only checks passed: isolated compatibility model, canonical writes, legacy reading and user-scoped SQL, voting blockers, real totals, status reconciliation, monthly buckets and unchanged EF tracker.
-- Existing authorized demo account logged in normally through Identity; both pages and the existing `/Analytics` Sidebar destination returned the correct content.
+- An authorized demo account logged in through Identity and could open both pages.
 - Both PDF and both Excel endpoints returned real downloadable file bytes and correct MIME types.
-- All six new page/export routes and `/Analytics` challenged anonymous access through the existing login page.
+- All six page and export routes challenged anonymous access through the existing login page.
 - Excel files reopened using openpyxl; sheet titles, Orange header fills and absence of formula cells verified.
 - PDF files reopened, text checked, rendered to PNG and visually reviewed.
 - Generated build output changes were removed from the source diff after verification. No shared source files changed.

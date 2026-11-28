@@ -50,7 +50,7 @@
     <p class="pg-note" role="status">@message</p>
 }
 <nav class="analytics-detail-nav" data-analytics-region="navigation" aria-label="@UiText.T(Context, "Report sections")">
-    <a asp-action="@(User.IsInRole(SystemRoles.Admin) ? "Index" : "Catalog")" asp-all-route-data="Model.Report.Filter.RouteValues()">
+    <a asp-action="Catalog" asp-all-route-data="Model.Report.Filter.RouteValues()">
         <span class="analytics-link-arrow" aria-hidden="true">←</span> @UiText.T(Context, "All reports")
     </a>
     @if (Model.Report.Tables.Count > 0)

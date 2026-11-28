@@ -27,5 +27,7 @@ public sealed class SignedReportsController(IServiceProvider services) : ReportC
                 try { await HttpContext.RequestServices.GetRequiredService<FinalDecisionService>().SendAwardEmails(report.Tender.Id); }
                 catch (Exception e) { HttpContext.RequestServices.GetRequiredService<ILogger<SignedReportsController>>().LogWarning(e, "Award e-mails for tender {TenderId} were not sent", report.Tender.Id); }
             }
-        });
+        }, successUrl: decision == VoteDecision.Approve
+            ? Url.Action("Index", "Workflow", new { area = "TopCommittee" })
+            : null);
 }

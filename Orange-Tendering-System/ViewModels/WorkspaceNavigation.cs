@@ -36,7 +36,7 @@ namespace Orange_Tendering_System.ViewModels
                 new("Categories", "Categories", "Index", "folder"),
                 new("Settings", "Settings", "Index", "settings"),
                 new("Audit Logs", "AuditLogs", "Index", "list"),
-                new("Analytics & Exports", "Analytics", "Index", "chart", "")
+                new("Admin Reports", "HayaAdminReports", "Index", "report", "")
             ]),
             new("Department", "Department", SystemRoles.RequestingDepartment,
             [

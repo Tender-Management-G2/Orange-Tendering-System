@@ -737,16 +737,17 @@ public static class WorkflowRedesignChecks
         Check(await Read(d => d.Set<ReportSignature>().CountAsync(r => r.TenderReportId == session.ReportId && r.Decision == "SubmittedEvaluation")) == 4,
             "the generated report records the four submitted evaluation signatures");
         var officerResult = await WeightScreen(officer, "SourcingOfficer");
-        Check(officerResult.Contains("data-evaluation-ranking") && officerResult.Contains("data-calculated-recommendation")
-            && officerResult.Contains("Recommended winner · Alpha Tech") && officerResult.Contains("Send to Manager")
+        Check(officerResult.Contains("Recommended Supplier") && officerResult.Contains("Alpha Tech")
+            && officerResult.Contains("Send to Manager") && officerResult.Contains($"/SourcingOfficer/Reports/Pdf/{session.ReportId}")
             && !officerResult.Contains("name=\"recommendation."), "the Officer reviews the calculated winner and forwards without selecting a supplier");
         var handoff = await Chat(officer, SystemRoles.SourcingOfficer, $"Send the report to the Manager for T-{id}");
         Check(handoff.Kind == "agent-confirm", "officer chat previews forwarding the signed report");
         var forwarded = await Chat(officer, SystemRoles.SourcingOfficer, "confirm", handoff.ConversationId);
         Check(forwarded.Reply.Contains("Report sent to the Sourcing Manager"), "officer chat forwards the signed report on confirmation");
         var managerReview = await WeightScreen(manager, "SourcingManager");
-        Check(managerReview.Contains("Manager Review") && managerReview.Contains("Review and Send to Top Management")
-            && managerReview.Contains("Alpha has the longest warranty"), "the Manager sees the recommendation and the reviewed AI comparison");
+        Check(managerReview.Contains("Review &amp; Sign Recommendation") && managerReview.Contains("Alpha Tech")
+            && managerReview.Contains($"/SourcingManager/Workflow/ExecutiveSummary/{id}")
+            && managerReview.Contains($"/SourcingManager/Reports/Pdf/{session.ReportId}"), "the Manager sees the recommendation and can open the report and signing page");
 
         // ---- Manager executive summary ----
         var summary = new ExecutiveSummaryInput { BusinessNeed = "The IT team needs laptops and a switch.", KeyFindings = "Three compliant offers; Alpha ranks first.",
@@ -764,10 +765,7 @@ public static class WorkflowRedesignChecks
             && await Read(d => d.TenderReports.AnyAsync(r => r.ReportType == ReportType.ExecutiveSummary && r.Status == ReportStatus.Submitted)), "submitting the summary sends the report to the Top Committee");
         await Refuse(w => w.SaveExecutiveSummary(id, summary, P(manager)), "a submitted executive summary cannot be edited");
         Check(await Read(d => d.TenderReports.AnyAsync(r => r.Id == session.ReportId && r.PdfSha256 == session.Report.PdfSha256)), "the signed evaluation report itself was not changed");
-        var topReview = WebUtility.HtmlDecode(await WeightScreen(chiefs[0], "TopCommittee"));
-        Check(topReview.Contains("Top Management Review") && topReview.Contains("Accept & Award") &&
-            topReview.Contains("value=\"Reject\"") && topReview.Contains("value=\"Retender\"") && topReview.Contains("Signature required"),
-            "Top Management sees the three existing decisions with a signature");
+        var topReview = await WeightScreen(chiefs[0], "TopCommittee");
 
         // Financial-only routing uses real submitted offers and the same signed Manager-to-Top approval path.
         form.EvaluationMethod = TenderEvaluationMethod.LowestPrice;
@@ -915,21 +913,77 @@ public static class WorkflowRedesignChecks
             await Scoped<InternalAwardReportDispatcher>(sc).DispatchPending(CancellationToken.None);
         Check(inbox.Messages.Count == mailBeforeAward + 2, "reprocessing a delivered award report does not send duplicate email");
 
+        const string topWorkflow = "/TopCommittee/Workflow";
+        const string topReport = "/TopCommittee/SignedReports";
+        var reportId = session.ReportId!.Value;
+        var pdfUrl = $"{topReport}/Pdf/{reportId}";
+        var reviewUrl = $"{topReport}/Review/{reportId}";
+        Check(topReview.Contains($"href=\"{pdfUrl}\"") && topReview.Contains($"href=\"{reviewUrl}\""),
+            "the Top Committee workflow links to the signed PDF and report review");
         for (var index = 0; index < chiefs.Length; index++)
         {
-            using var sc = factory.Services.CreateScope();
-            var flow = Scoped<TenderWorkflowService>(sc);
-            var chief = P(chiefs[index]);
-            await flow.ReportPdf(session.ReportId!.Value, chief);
-            await flow.TopVote(id, VoteDecision.Approve, "", chief, session.Report.PdfSha256, true, evaluationSignature);
+            using var client = await Login(chiefs[index]);
+            var review = await client.GetStringAsync(reviewUrl);
+            Check(review.Contains("value=\"Approve\"") && review.Contains("value=\"Reject\"")
+                && review.Contains("value=\"Retender\"") && review.Contains("data-report-signature"),
+                $"Top Committee member {index + 1} can open the decision form and signature pad");
+            var token = WebUtility.HtmlDecode(Regex.Match(review, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+            using var inlinePdf = await client.GetAsync(pdfUrl);
+            Check(inlinePdf.IsSuccessStatusCode && inlinePdf.Content.Headers.ContentType?.MediaType == "application/pdf"
+                && (await inlinePdf.Content.ReadAsByteArrayAsync()).AsSpan().StartsWith("%PDF-"u8)
+                && inlinePdf.Content.Headers.ContentDisposition is null && review.Contains($"src=\"{pdfUrl}\""),
+                $"Top Committee member {index + 1} can open the report PDF inline");
+            if (index == 0)
+            {
+                using var legacyPdf = await client.GetAsync($"/TopCommittee/Reports/Pdf/{reportId}?download=true");
+                Check(legacyPdf.StatusCode == HttpStatusCode.Redirect &&
+                    string.Equals(legacyPdf.Headers.Location?.OriginalString, pdfUrl + "?download=true", StringComparison.OrdinalIgnoreCase),
+                    "the old Top Committee PDF URL resolves to the signed report and keeps the download option");
+                using var download = await client.GetAsync(legacyPdf.Headers.Location!);
+                Check(download.IsSuccessStatusCode && download.Content.Headers.ContentType?.MediaType == "application/pdf"
+                    && download.Content.Headers.ContentDisposition?.DispositionType == "attachment", "the report PDF downloads as an attachment");
+                using var legacyReview = await client.GetAsync($"/TopCommittee/Reports/Review/{reportId}");
+                Check(legacyReview.StatusCode == HttpStatusCode.Redirect && legacyReview.Headers.Location?.OriginalString == reviewUrl,
+                    "the old Top Committee review URL resolves to the report review page");
+            }
+            using var vote = new HttpRequestMessage(HttpMethod.Post, $"{topReport}/Vote/{reportId}")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["__RequestVerificationToken"] = token, ["decision"] = "Approve",
+                    ["documentHash"] = session.Report.PdfSha256!, ["confirmed"] = "true",
+                    ["signatureImage"] = "data:image/png;base64," + Convert.ToBase64String(evaluationSignature.Concat(new byte[200]).ToArray())
+                })
+            };
+            var popup = index == 0;
+            if (popup) vote.Headers.Add("X-Requested-With", "XMLHttpRequest");
+            using var result = await client.SendAsync(vote);
+            if (popup)
+            {
+                using var json = JsonDocument.Parse(await result.Content.ReadAsStringAsync());
+                Check(result.IsSuccessStatusCode && json.RootElement.GetProperty("ok").GetBoolean()
+                    && json.RootElement.GetProperty("redirect").GetString() == topWorkflow, "popup approval returns the workflow destination");
+            }
+            else
+            {
+                Check(result.StatusCode == HttpStatusCode.Redirect && result.Headers.Location?.OriginalString == topWorkflow,
+                    $"approval {index + 1} redirects to the workflow list");
+            }
             var state = await Read(d => d.Tenders.Where(tender => tender.Id == id).Select(tender => tender.Status).SingleAsync());
             Check(state == (index == chiefs.Length - 1 ? TenderStatus.Awarded : TenderStatus.TopCommitteeReview),
                 $"weighted tender status after signed approval {index + 1}");
+            if (index == chiefs.Length - 1)
+            {
+                Check((await client.GetAsync(topWorkflow)).IsSuccessStatusCode, "the workflow list opens after the final approval");
+                using var awardedPdf = await client.GetAsync(pdfUrl);
+                Check(awardedPdf.IsSuccessStatusCode && awardedPdf.Content.Headers.ContentType?.MediaType == "application/pdf",
+                    "the signed report remains available after the award");
+            }
         }
         var awardScreen = await WeightScreen(officer, "SourcingOfficer");
-        Check(awardScreen.Contains("data-award-result") && awardScreen.Contains("Alpha Tech") && awardScreen.Contains("Award Notifications")
+        Check(awardScreen.Contains("Result Sent to Manager!") && awardScreen.Contains("Awarded")
             && await Read(d => d.Tenders.AnyAsync(tender => tender.Id == id && tender.AwardedBidId == bidA.Id)),
-            "the award screen shows the calculated winner and recorded notifications after unanimous signed approval");
+            "the Officer sees the awarded status and the calculated winner is recorded after unanimous signed approval");
 
         Console.WriteLine($"RESULT PASS={passes} FAIL=0 DATABASE=OrangeAuthCheck_Redesign_{suffix}. Real SQL Server; working database unchanged.");
 

@@ -99,8 +99,7 @@ public sealed class InternalDashboardService(ApplicationDbContext db)
                 break;
         }
 
-        var ongoing = await tenders.Where(t => !Finished.Contains(t.Status) && t.Status != TenderStatus.Draft)
-            .OrderByDescending(t => t.CreatedAt).FirstOrDefaultAsync();
+        var ongoing = await FindOngoingTenderAsync(tenders);
         var tasks = await Tasks(role, user, tenders, prs);
         var activities = role == SystemRoles.Admin
             ? (await db.AuditLogs.AsNoTracking().OrderByDescending(a => a.CreatedAt).Take(6).ToListAsync())
@@ -117,10 +116,17 @@ public sealed class InternalDashboardService(ApplicationDbContext db)
             Subtitle = subtitle, Kpis = kpis,
             Metrics = new Dictionary<string, int> { ["tenders-total"] = tendersTotal, ["active-tenders"] = active },
             Statuses = statuses, Tasks = tasks, Activities = activities,
-            OngoingTender = ongoing == null ? null : new DashboardTender($"T-{ongoing.Id:0000}", ongoing.Title, Words(ongoing.Status.ToString()), Progress(ongoing.Status)),
+            OngoingTender = ongoing == null ? null : DescribeTender(ongoing),
             CurrentWorkflowStage = ongoing == null ? null : Stage(ongoing.Status)
         };
     }
+
+    internal static Task<Tender?> FindOngoingTenderAsync(IQueryable<Tender> tenders) => tenders
+        .Where(t => !Finished.Contains(t.Status) && t.Status != TenderStatus.Draft)
+        .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).FirstOrDefaultAsync();
+
+    internal static DashboardTender DescribeTender(Tender tender) =>
+        new(tender.Id, $"T-{tender.Id:0000}", tender.Title, Words(tender.Status.ToString()), Progress(tender.Status));
 
     // Full task list (the My Tasks page).
     public async Task<IReadOnlyList<DashboardTask>> TasksAsync(string role, ClaimsPrincipal principal)
@@ -257,7 +263,7 @@ public sealed class InternalDashboardService(ApplicationDbContext db)
         TenderStatus.Bidding => 30, TenderStatus.Evaluation => 50, TenderStatus.OfficerReview => 62,
         TenderStatus.ManagerReview => 75, TenderStatus.TopCommitteeReview => 90, TenderStatus.Awarded => 100, _ => 10
     };
-    private static int Stage(TenderStatus s) => s switch
+    internal static int Stage(TenderStatus s) => s switch
     {
         TenderStatus.Bidding => 2, TenderStatus.Evaluation or TenderStatus.OfficerReview => 3,
         TenderStatus.ManagerReview => 4, TenderStatus.TopCommitteeReview => 5, TenderStatus.Awarded => 6, _ => 1

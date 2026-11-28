@@ -47,24 +47,15 @@ members, but this managerial review is a separate stage.
     var total = data.Statuses.Sum(status =>
         (long)Math.Max(0, status.Count));
 
-    var palette = new[]
-    {
-        "#ff8a00",
-        "#00bf81",
-        "#ef4444",
-        "#098fff"
-    };
-
     var segments = new List<string>();
     decimal angle = 0;
 
-    for (var i = 0; i < data.Statuses.Count && total > 0; i++)
+    foreach (var status in data.Statuses.Where(status => status.Count > 0))
     {
-        var end = angle +
-            Math.Max(0, data.Statuses[i].Count) * 360m / total;
+        var end = angle + status.Count * 360m / total;
 
         segments.Add(
-            $"{palette[i % palette.Length]} " +
+            $"{status.Color} " +
             $"{angle.ToString(System.Globalization.CultureInfo.InvariantCulture)}deg " +
             $"{end.ToString(System.Globalization.CultureInfo.InvariantCulture)}deg"
         );
@@ -106,6 +97,8 @@ members, but this managerial review is a separate stage.
 
         <!-- Pending Reviews -->
         <article class="dash-metric dash-orange">
+            <a asp-area="SourcingManager" asp-controller="ManagerReports" asp-action="Index"
+               asp-route-status="Submitted" class="dash-card-link" aria-labelledby="manager-pending-reviews"></a>
 
             <div class="dash-metric-icon">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -114,7 +107,7 @@ members, but this managerial review is a separate stage.
                 </svg>
             </div>
 
-            <div class="dash-metric-copy">
+            <div class="dash-metric-copy" id="manager-pending-reviews">
                 <strong>@data.Number("pending-reviews")</strong>
                 <span>Pending Reviews</span>
             </div>
@@ -139,6 +132,8 @@ members, but this managerial review is a separate stage.
 
         <!-- Approved Reports -->
         <article class="dash-metric dash-blue">
+            <a asp-area="SourcingManager" asp-controller="ManagerReports" asp-action="Index"
+               asp-route-status="Accepted" class="dash-card-link" aria-labelledby="manager-approved-reports"></a>
 
             <div class="dash-metric-icon">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -146,7 +141,7 @@ members, but this managerial review is a separate stage.
                 </svg>
             </div>
 
-            <div class="dash-metric-copy">
+            <div class="dash-metric-copy" id="manager-approved-reports">
                 <strong>@data.Number("approved-reports")</strong>
                 <span>Approved Reports</span>
             </div>
@@ -171,6 +166,8 @@ members, but this managerial review is a separate stage.
 
         <!-- Rejected Reports -->
         <article class="dash-metric dash-green">
+            <a asp-area="SourcingManager" asp-controller="ManagerReports" asp-action="Index"
+               asp-route-status="Rejected" class="dash-card-link" aria-labelledby="manager-rejected-reports"></a>
 
             <div class="dash-metric-icon">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -179,7 +176,7 @@ members, but this managerial review is a separate stage.
                 </svg>
             </div>
 
-            <div class="dash-metric-copy">
+            <div class="dash-metric-copy" id="manager-rejected-reports">
                 <strong>@data.Number("rejected-reports")</strong>
                 <span>Rejected Reports</span>
             </div>
@@ -204,6 +201,8 @@ members, but this managerial review is a separate stage.
 
         <!-- Returned Reports -->
         <article class="dash-metric dash-purple">
+            <a asp-area="SourcingManager" asp-controller="ManagerReports" asp-action="Index"
+               asp-route-status="Returned" class="dash-card-link" aria-labelledby="manager-returned-reports"></a>
 
             <div class="dash-metric-icon">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -212,7 +211,7 @@ members, but this managerial review is a separate stage.
                 </svg>
             </div>
 
-            <div class="dash-metric-copy">
+            <div class="dash-metric-copy" id="manager-returned-reports">
                 <strong>@data.Number("returned-reports")</strong>
                 <span>Returned Reports</span>
             </div>
@@ -246,12 +245,9 @@ members, but this managerial review is a separate stage.
             <div class="dash-panel-heading">
                 <h2>Sourcing Workflow</h2>
 
-                <button type="button"
-                        class="dash-text-action"
-                        disabled
-                        title="This module is not available yet">
+                <a asp-area="" asp-controller="Home" asp-action="HowItWorks" class="dash-text-action">
                     View Process <span aria-hidden="true">→</span>
-                </button>
+                </a>
             </div>
 
             <ol class="dash-workflow-stages">
@@ -364,18 +360,12 @@ members, but this managerial review is a separate stage.
                                 : "—")
                         </b>
                     </div>
+                    <a asp-area="SourcingManager" asp-controller="Workflow" asp-action="Index"
+                       asp-route-open="@tender.Id" class="dash-text-action">View Tender <span aria-hidden="true">→</span></a>
                 }
                 else
                 {
-                    <strong>—</strong>
-                    <p>No verified tender selected</p>
-
-                    <div class="dash-tender-progress"></div>
-
-                    <div class="dash-progress-caption">
-                        <span>Waiting for tender data</span>
-                        <b>—</b>
-                    </div>
+                    <p>No active tender assigned.</p>
                 }
 
             </div>
@@ -410,12 +400,10 @@ members, but this managerial review is a separate stage.
 
                     @if (data.Statuses.Count > 0)
                     {
-                        for (var i = 0; i < data.Statuses.Count; i++)
+                        foreach (var status in data.Statuses)
                         {
-                            var status = data.Statuses[i];
-
                             <div>
-                                <i style="background-color:@palette[i % palette.Length]"></i>
+                                <i style="background-color:@status.Color"></i>
                                 <span>@status.Label</span>
                                 <b>@status.Count</b>
                             </div>

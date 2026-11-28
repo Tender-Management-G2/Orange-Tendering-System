@@ -1,8 +1,0 @@
-@* Role dashboard: all six internal roles share Views/Shared/_InternalDashboard.cshtml; the numbers come from InternalDashboardService. *@
-@model WorkspaceDashboardViewModel
-@{
-    ViewData["Title"] = "Sourcing Manager Dashboard";
-    ViewData["WorkspaceSection"] = "Dashboard";
-    ViewData["DashboardRole"] = "SourcingManager";
-}
-<partial name="_InternalDashboard" model="Model" />

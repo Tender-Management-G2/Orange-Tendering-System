@@ -159,6 +159,7 @@ public sealed class DecisionsController(ApplicationDbContext db, UserManager<App
                 }, reportStorageRoot: ReportStorageRoot);
             TempData.Orange(OrangeFeedback.CommitteeApproval("Top Committee",
                 await db.CommitteeVotes.CountAsync(v => v.CommitteeRoundId == roundId && v.Decision == VoteDecision.Approve, cancellationToken)));
+            return RedirectToAction("Index", "Workflow", new { area = "TopCommittee" });
         }
         catch (InvalidOperationException exception) { TempData["TopError"] = exception.Message; }
         catch (Exception exception) when (exception is DbUpdateException or System.Data.Common.DbException or IOException)
