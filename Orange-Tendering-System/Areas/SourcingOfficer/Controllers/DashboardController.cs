@@ -10,114 +10,241 @@ using Orange_Tendering_System.ViewModels;
 
 namespace Orange_Tendering_System.Areas.SourcingOfficer.Controllers;
 
-// Sourcing Officer dashboard. Read-only: every number and row is a SQL Server query; no workflow state is changed here.
 [Area("SourcingOfficer")]
 [Authorize(Roles = SystemRoles.SourcingOfficer)]
 public class DashboardController(ApplicationDbContext db) : Controller
 {
     private static readonly TenderStatus[] InProgress =
-        [TenderStatus.Bidding, TenderStatus.Evaluation, TenderStatus.OfficerReview, TenderStatus.ManagerReview, TenderStatus.TopCommitteeReview];
+    [
+        TenderStatus.Bidding,
+        TenderStatus.Evaluation,
+        TenderStatus.OfficerReview,
+        TenderStatus.ManagerReview,
+        TenderStatus.TopCommitteeReview
+    ];
+
     private static readonly TenderStatus[] EvaluationStages =
-        [TenderStatus.Evaluation, TenderStatus.OfficerReview, TenderStatus.ManagerReview, TenderStatus.TopCommitteeReview];
+    [
+        TenderStatus.Evaluation,
+        TenderStatus.OfficerReview,
+        TenderStatus.ManagerReview,
+        TenderStatus.TopCommitteeReview
+    ];
 
     public async Task<IActionResult> Index()
     {
-        var officerId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-        var me = await db.Users.AsNoTracking().Where(u => u.Id == officerId).Select(u => u.FullName).SingleOrDefaultAsync();
+        string officerId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
-        // A tender is "re-tendering" when its latest round followed a failed round and bidding has not reopened yet.
-        var retendering = db.Tenders.AsNoTracking().Where(t => t.Status == TenderStatus.Draft && t.Rounds.Any(r => r.Status == TenderRoundStatus.Failed));
-        var active = db.Tenders.AsNoTracking().Where(t => InProgress.Contains(t.Status) || retendering.Any(x => x.Id == t.Id));
+        var officerName = await db.Users
+            .AsNoTracking()
+            .Where(user => user.Id == officerId)
+            .Select(user => user.FullName)
+            .SingleOrDefaultAsync();
 
-        var handoffs = await Handoffs();
+        var handoffs = await LoadHandoffs();
+        int actionItems = await CountActionItems(officerId, handoffs.Count);
+        int invitedSuppliers = await CountInvitedSuppliers();
+        var activeTenders = await LoadActiveTenders();
+        var activities = await LoadRecentActivities(officerId);
 
-        // Same work items as the My Tasks page, plus the Manager handoffs shown on this dashboard.
-        var actionItems = await db.PurchaseRequests.CountAsync(p => p.Status == PurchaseRequestStatus.Submitted)
-            + await db.Tenders.CountAsync(t => t.Status == TenderStatus.OfficerReview)
-            + await db.Clarifications.CountAsync(c => c.ToUserId == officerId && c.Status == ClarificationStatus.Open)
-            + handoffs.Count;
+        var statusCounts = await db.Tenders
+            .AsNoTracking()
+            .GroupBy(tender => tender.Status)
+            .ToDictionaryAsync(group => group.Key, group => group.Count());
 
-        var invited = await db.TenderInvitations.AsNoTracking()
-            .Where(i => InProgress.Contains(i.TenderRound.Tender.Status) && i.TenderRound.Status != TenderRoundStatus.Failed)
-            .Select(i => i.SupplierId).Distinct().CountAsync();
+        var focusTender = activeTenders
+            .OrderByDescending(tender => tender.CreatedAt)
+            .Select(tender => tender.Summary)
+            .FirstOrDefault();
 
-        var statusRows = await db.Tenders.AsNoTracking().GroupBy(t => t.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
-        int Count(params TenderStatus[] s) => statusRows.Where(r => s.Contains(r.Key)).Sum(r => r.Count);
-
-        var activeRows = await active
-            .Select(t => new
-            {
-                t.Id, t.Title, t.Status, t.CreatedAt,
-                Round = t.Rounds.OrderByDescending(r => r.RoundNumber).Select(r => new { r.RoundNumber, r.Deadline, r.Status }).FirstOrDefault(),
-                Failed = t.Rounds.Any(r => r.Status == TenderRoundStatus.Failed)
-            })
-            .ToListAsync();
-        var summaries = activeRows
-            .Select(t => new OfficerTenderSummary(t.Id, t.Title, t.Status, t.Round?.RoundNumber ?? 1,
-                t.Round?.Status == TenderRoundStatus.Open ? t.Round.Deadline : null, t.Status == TenderStatus.Draft && t.Failed))
+        var now = DateTime.UtcNow;
+        var activeTenderList = activeTenders
+            .OrderBy(tender => tender.Summary.Deadline > now ? 0 : 1)
+            .ThenBy(tender => tender.Summary.Deadline)
+            .ThenByDescending(tender => tender.CreatedAt)
+            .Take(3)
+            .Select(tender => tender.Summary)
             .ToList();
 
-        var focus = activeRows.OrderByDescending(t => t.CreatedAt).Select(t => summaries.First(s => s.Id == t.Id)).FirstOrDefault();
-        var list = summaries
-            .OrderBy(t => t.Deadline.HasValue && t.Deadline > DateTime.UtcNow ? 0 : 1).ThenBy(t => t.Deadline)
-            .ThenByDescending(t => activeRows.First(r => r.Id == t.Id).CreatedAt)
-            .Take(3).ToList();
-
-        var activities = await db.Notifications.AsNoTracking().Where(n => n.UserId == officerId)
-            .OrderByDescending(n => n.CreatedAt).Take(3)
-            .Select(n => new OfficerActivity(n.Title, n.Message, n.CreatedAt, n.Link)).ToListAsync();
+        int evaluationCount = statusCounts.GetValueOrDefault(TenderStatus.Evaluation);
+        int officerReviewCount = statusCounts.GetValueOrDefault(TenderStatus.OfficerReview);
 
         var model = new SourcingOfficerDashboardViewModel
         {
-            DisplayName = me,
+            DisplayName = officerName,
             ActionItems = actionItems,
-            ActiveTenders = summaries.Count,
-            InvitedSuppliers = invited,
-            OngoingEvaluations = Count(TenderStatus.Evaluation, TenderStatus.OfficerReview),
+            ActiveTenders = activeTenders.Count,
+            InvitedSuppliers = invitedSuppliers,
+            OngoingEvaluations = evaluationCount + officerReviewCount,
             Handoffs = handoffs,
-            FocusTender = focus,
-            ActiveTenderList = list,
+            FocusTender = focusTender,
+            ActiveTenderList = activeTenderList,
             StatusSlices =
             [
-                new("bidding", Count(TenderStatus.Bidding)),
-                new("evaluation", Count(EvaluationStages)),
-                new("awarded", Count(TenderStatus.Awarded)),
-                new("retendering", summaries.Count(s => s.Retendering))
+                new("bidding", statusCounts.GetValueOrDefault(TenderStatus.Bidding)),
+                new("evaluation", EvaluationStages.Sum(stage => statusCounts.GetValueOrDefault(stage))),
+                new("awarded", statusCounts.GetValueOrDefault(TenderStatus.Awarded)),
+                new("retendering", activeTenders.Count(tender => tender.Summary.Retendering))
             ],
             Activities = activities
         };
+
         return View(model);
     }
 
-    // Real Manager -> Officer handoffs only:
-    //  - the assigned Sourcing Manager rejected a "proceed with fewer suppliers" request, so the Officer may re-tender the round;
-    //  - the Manager approved that request, so the Officer can schedule the evaluation;
-    //  - a Top Committee rejection / Re-Tender request reached the Officer (directly; older notices after the Manager's acknowledgement).
-    // Each item disappears once the Officer has acted (new round, evaluation scheduled, suppliers notified).
-    private async Task<List<OfficerHandoff>> Handoffs()
+    private async Task<int> CountActionItems(string officerId, int handoffCount)
     {
-        var decisions = await db.Set<RoundDecision>().AsNoTracking()
-            .Where(d => d.Kind == RoundDecisionKind.ProceedException
-                && (d.Status == RoundDecisionStatus.Rejected || d.Status == RoundDecisionStatus.Approved)
-                && d.TenderRound.Status == TenderRoundStatus.Closed
-                && !d.TenderRound.Tender.Rounds.Any(r => r.RoundNumber > d.TenderRound.RoundNumber)
-                && !db.Set<EvaluationSession>().Any(s => s.TenderRoundId == d.TenderRoundId))
-            .Select(d => new { d.Status, d.TenderRound.TenderId, d.TenderRound.Tender.Title, d.TenderRound.RoundNumber, d.DecisionComment, d.DecidedAt, d.RequestedAt })
+        int submittedRequests = await db.PurchaseRequests.CountAsync(request =>
+            request.Status == PurchaseRequestStatus.Submitted);
+
+        int tendersToReview = await db.Tenders.CountAsync(tender =>
+            tender.Status == TenderStatus.OfficerReview);
+
+        int openClarifications = await db.Clarifications.CountAsync(clarification =>
+            clarification.ToUserId == officerId &&
+            clarification.Status == ClarificationStatus.Open);
+
+        return submittedRequests + tendersToReview + openClarifications + handoffCount;
+    }
+
+    private Task<int> CountInvitedSuppliers()
+    {
+        return db.TenderInvitations
+            .AsNoTracking()
+            .Where(invitation =>
+                InProgress.Contains(invitation.TenderRound.Tender.Status) &&
+                invitation.TenderRound.Status != TenderRoundStatus.Failed)
+            .Select(invitation => invitation.SupplierId)
+            .Distinct()
+            .CountAsync();
+    }
+
+    private async Task<List<(OfficerTenderSummary Summary, DateTime CreatedAt)>> LoadActiveTenders()
+    {
+        var tenders = await db.Tenders
+            .AsNoTracking()
+            .Where(tender => InProgress.Contains(tender.Status) ||
+                (tender.Status == TenderStatus.Draft &&
+                 tender.Rounds.Any(round => round.Status == TenderRoundStatus.Failed)))
+            .Select(tender => new
+            {
+                tender.Id,
+                tender.Title,
+                tender.Status,
+                tender.CreatedAt,
+                HasFailedRound = tender.Rounds.Any(round => round.Status == TenderRoundStatus.Failed),
+                LatestRound = tender.Rounds
+                    .OrderByDescending(round => round.RoundNumber)
+                    .Select(round => new { round.RoundNumber, round.Deadline, round.Status })
+                    .FirstOrDefault()
+            })
             .ToListAsync();
-        var items = decisions
-            .Where(d => d.Status == RoundDecisionStatus.Approved || d.RoundNumber < TenderWorkflowService.MaxRounds)
-            .Select(d => new OfficerHandoff(d.Status == RoundDecisionStatus.Rejected ? OfficerHandoffKind.Retender : OfficerHandoffKind.ProceedApproved,
-                d.TenderId, d.Title, d.DecisionComment, d.RoundNumber, TenderWorkflowService.MaxRounds, d.DecidedAt ?? d.RequestedAt))
+
+        var results = new List<(OfficerTenderSummary Summary, DateTime CreatedAt)>();
+
+        foreach (var tender in tenders)
+        {
+            var round = tender.LatestRound;
+            bool isRetendering = tender.Status == TenderStatus.Draft && tender.HasFailedRound;
+
+            var summary = new OfficerTenderSummary(
+                tender.Id,
+                tender.Title,
+                tender.Status,
+                round?.RoundNumber ?? 1,
+                round?.Status == TenderRoundStatus.Open ? round.Deadline : null,
+                isRetendering);
+
+            results.Add((summary, tender.CreatedAt));
+        }
+
+        return results;
+    }
+
+    private Task<List<OfficerActivity>> LoadRecentActivities(string officerId)
+    {
+        return db.Notifications
+            .AsNoTracking()
+            .Where(notification => notification.UserId == officerId)
+            .OrderByDescending(notification => notification.CreatedAt)
+            .Take(3)
+            .Select(notification => new OfficerActivity(
+                notification.Title,
+                notification.Message,
+                notification.CreatedAt,
+                notification.Link))
+            .ToListAsync();
+    }
+
+    private async Task<List<OfficerHandoff>> LoadHandoffs()
+    {
+        var decisions = await db.Set<RoundDecision>()
+            .AsNoTracking()
+            .Where(decision =>
+                decision.Kind == RoundDecisionKind.ProceedException &&
+                (decision.Status == RoundDecisionStatus.Rejected ||
+                 decision.Status == RoundDecisionStatus.Approved) &&
+                decision.TenderRound.Status == TenderRoundStatus.Closed &&
+                !decision.TenderRound.Tender.Rounds.Any(round =>
+                    round.RoundNumber > decision.TenderRound.RoundNumber) &&
+                !db.Set<EvaluationSession>().Any(session =>
+                    session.TenderRoundId == decision.TenderRoundId))
+            .Select(decision => new
+            {
+                decision.Status,
+                decision.TenderRound.TenderId,
+                decision.TenderRound.Tender.Title,
+                decision.TenderRound.RoundNumber,
+                decision.DecisionComment,
+                decision.DecidedAt,
+                decision.RequestedAt
+            })
+            .ToListAsync();
+
+        var handoffs = decisions
+            .Where(decision => decision.Status == RoundDecisionStatus.Approved ||
+                decision.RoundNumber < TenderWorkflowService.MaxRounds)
+            .Select(decision => new OfficerHandoff(
+                decision.Status == RoundDecisionStatus.Rejected
+                    ? OfficerHandoffKind.Retender
+                    : OfficerHandoffKind.ProceedApproved,
+                decision.TenderId,
+                decision.Title,
+                decision.DecisionComment,
+                decision.RoundNumber,
+                TenderWorkflowService.MaxRounds,
+                decision.DecidedAt ?? decision.RequestedAt))
             .ToList();
 
-        var notices = await db.FinalDecisionNotices.AsNoTracking()
-            .Where(n => n.Status == FinalDecisionStatus.ForwardedToOfficer)
-            .Select(n => new { n.TenderId, n.Tender.Title, n.ManagerComment, n.ManagerAcknowledgedAt, n.CreatedAt,
-                Round = n.Tender.Rounds.Max(r => (int?)r.RoundNumber) ?? 1 })
+        var notices = await db.FinalDecisionNotices
+            .AsNoTracking()
+            .Where(notice => notice.Status == FinalDecisionStatus.ForwardedToOfficer)
+            .Select(notice => new
+            {
+                notice.TenderId,
+                notice.Tender.Title,
+                notice.ManagerComment,
+                notice.ManagerAcknowledgedAt,
+                notice.CreatedAt,
+                RoundNumber = notice.Tender.Rounds.Max(round => (int?)round.RoundNumber) ?? 1
+            })
             .ToListAsync();
-        items.AddRange(notices.Select(n => new OfficerHandoff(OfficerHandoffKind.FinalDecision, n.TenderId, n.Title, n.ManagerComment, n.Round,
-            TenderWorkflowService.MaxRounds, n.ManagerAcknowledgedAt ?? n.CreatedAt)));
 
-        return items.OrderBy(i => i.Kind).ThenByDescending(i => i.At).ToList();
+        foreach (var notice in notices)
+        {
+            handoffs.Add(new OfficerHandoff(
+                OfficerHandoffKind.FinalDecision,
+                notice.TenderId,
+                notice.Title,
+                notice.ManagerComment,
+                notice.RoundNumber,
+                TenderWorkflowService.MaxRounds,
+                notice.ManagerAcknowledgedAt ?? notice.CreatedAt));
+        }
+
+        return handoffs
+            .OrderBy(handoff => handoff.Kind)
+            .ThenByDescending(handoff => handoff.At)
+            .ToList();
     }
 }

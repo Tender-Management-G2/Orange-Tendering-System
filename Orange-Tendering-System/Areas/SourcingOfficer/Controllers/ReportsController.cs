@@ -12,22 +12,39 @@ namespace Orange_Tendering_System.Areas.SourcingOfficer.Controllers;
 
 [Area("SourcingOfficer")]
 [Authorize(Roles = SystemRoles.SourcingOfficer)]
-public class ReportsController(ApplicationDbContext db, TenderWorkflowService workflow) : ReportControllerBase(workflow)
+public class ReportsController(
+    ApplicationDbContext db,
+    TenderWorkflowService workflow) : ReportControllerBase(workflow)
 {
     public override async Task<IActionResult> Index()
     {
-        var reports = await db.TenderReports.AsNoTracking().Include(r => r.TenderRound).ThenInclude(r => r.Tender)
-            .Where(r => r.ReportType == ReportType.FullEvaluation || r.ReportType == ReportType.OfficerComparison)
-            .OrderByDescending(r => r.CreatedAt).ToListAsync();
-        var ids = reports.Select(r => r.Id.ToString()).ToList();
-        var forwardedIds = await db.AuditLogs.AsNoTracking()
-            .Where(a => a.Action == "ForwardEvaluationReportToManager" && ids.Contains(a.EntityId))
-            .Select(a => a.EntityId).ToListAsync();
-        return View(new OfficerReportsViewModel
+        // Load the reports shown to the sourcing officer.
+        var reports = await db.TenderReports
+            .AsNoTracking()
+            .Include(report => report.TenderRound)
+                .ThenInclude(round => round.Tender)
+            .Where(report => report.ReportType == ReportType.FullEvaluation ||
+                report.ReportType == ReportType.OfficerComparison)
+            .OrderByDescending(report => report.CreatedAt)
+            .ToListAsync();
+
+        // Audit logs store report IDs as text.
+        var reportIds = reports.Select(report => report.Id.ToString()).ToList();
+
+        var forwardedIds = await db.AuditLogs
+            .AsNoTracking()
+            .Where(log => log.Action == "ForwardEvaluationReportToManager" &&
+                reportIds.Contains(log.EntityId))
+            .Select(log => log.EntityId)
+            .ToListAsync();
+
+        var model = new OfficerReportsViewModel
         {
             Reports = reports,
             ForwardedReportIds = forwardedIds.Select(int.Parse).ToHashSet()
-        });
+        };
+
+        return View(model);
     }
 
     public async Task<IActionResult> Details(int id)
@@ -37,18 +54,44 @@ public class ReportsController(ApplicationDbContext db, TenderWorkflowService wo
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public Task<IActionResult> SubmitToManager(int id) => Forward(id);
-
-    public IActionResult Comparison(int? id) => RedirectToAction("Index", "Workflow");
-    public IActionResult EvaluationResult(int? id) => RedirectToAction("Index", "Workflow");
-    public IActionResult Returned(int? id) => RedirectToAction("Index", "Workflow");
-    public IActionResult History(int? id) => RedirectToAction("Index", "Workflow");
+    public Task<IActionResult> SubmitToManager(int id)
+    {
+        return Forward(id);
+    }
 
     [HttpPost]
-    public Task<IActionResult> Forward(int id) => Execute(id, async () =>
+    public Task<IActionResult> Forward(int id)
     {
-        var report = await Workflow.ReviewReport(id, User);
-        TenderWorkflowService.Require(report.IsCurrent, "Only the current finalized report can be forwarded.");
-        await Workflow.Forward(report.Tender.Id, User);
-    });
+        return Execute(id, async () =>
+        {
+            var report = await Workflow.ReviewReport(id, User);
+
+            TenderWorkflowService.Require(
+                report.IsCurrent,
+                "Only the current finalized report can be forwarded.");
+
+            int tenderId = report.Tender.Id;
+            await Workflow.Forward(tenderId, User);
+        });
+    }
+
+    public IActionResult Comparison(int? id)
+    {
+        return RedirectToAction("Index", "Workflow");
+    }
+
+    public IActionResult EvaluationResult(int? id)
+    {
+        return RedirectToAction("Index", "Workflow");
+    }
+
+    public IActionResult Returned(int? id)
+    {
+        return RedirectToAction("Index", "Workflow");
+    }
+
+    public IActionResult History(int? id)
+    {
+        return RedirectToAction("Index", "Workflow");
+    }
 }

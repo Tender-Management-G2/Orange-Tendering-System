@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Text;
@@ -136,12 +136,34 @@ public sealed class AiChatService(ApplicationDbContext db, OllamaChatClient olla
 
     // ---------------- Messages ----------------
 
-    public async Task<ChatReply> SendAsync(ClaimsPrincipal user, int? conversationId, string? message, CancellationToken ct, string? page = null, bool uiArabic = false, Guid? actionId = null)
+
+
+    public async Task<ChatReply> SendAsync(
+        ClaimsPrincipal user,
+        int? conversationId,
+        string? message,
+        CancellationToken ct,
+        string? page = null,
+        bool uiArabic = false,
+        Guid? actionId = null)
     {
-        var gate = UserRequests.GetOrAdd(UserId(user), _ => new(1, 1));
-        if (!await gate.WaitAsync(0, ct)) throw new ChatException("Wait for your current AI request to finish.", 429, conversationId);
-        try { return await SendCore(user, conversationId, message, ct, page, uiArabic, actionId); }
-        finally { gate.Release(); }
+        var userGate = UserRequests.GetOrAdd(UserId(user), _ => new(1, 1));
+        bool canStart = await userGate.WaitAsync(0, ct);
+
+        if (!canStart)
+        {
+            throw new ChatException(
+                "Wait for your current AI request to finish.", 429, conversationId);
+        }
+
+        try
+        {
+            return await SendCore(user, conversationId, message, ct, page, uiArabic, actionId);
+        }
+        finally
+        {
+            userGate.Release();
+        }
     }
 
     private sealed record Pending(AssistantIntent Intent);
@@ -423,8 +445,15 @@ public sealed class AiChatService(ApplicationDbContext db, OllamaChatClient olla
     }
 
     private void AuditQuery(AssistantUser user, AssistantIntent intent, int count) =>
-        db.AuditLogs.Add(new AuditLog { UserId = user.Id, EntityName = "AiAssistant", EntityId = user.Role, Action = intent.Format == ReportFormat.None ? "AiDataQuery" : "AiDataExport",
-            NewValues = JsonSerializer.Serialize(new { Topic = intent.Topic.ToString(), Format = intent.Format.ToString(), intent.Period, intent.OwnDepartment, Records = count }), CreatedAt = clock.GetUtcNow().UtcDateTime });
+        db.AuditLogs.Add(new AuditLog
+        {
+            UserId = user.Id,
+            EntityName = "AiAssistant",
+            EntityId = user.Role,
+            Action = intent.Format == ReportFormat.None ? "AiDataQuery" : "AiDataExport",
+            NewValues = JsonSerializer.Serialize(new { Topic = intent.Topic.ToString(), Format = intent.Format.ToString(), intent.Period, intent.OwnDepartment, Records = count }),
+            CreatedAt = clock.GetUtcNow().UtcDateTime
+        });
 
     // ---------------- Agent: page navigation and workflow actions ----------------
 
@@ -479,7 +508,7 @@ public sealed class AiChatService(ApplicationDbContext db, OllamaChatClient olla
             new[] { " how ", " what ", " why ", " explain", " which ", " when ", "can i ", " كيف", " شو ", " ليش", " لماذا", " اشرح", " هل ", " ما هو", " ما هي", " متى", " ما الفرق" }.Any(n.Contains)) return null;
         ExecutivePage[] pages;
         try { pages = await navigation.Catalog(principal, user.Role); } catch (AgentException) { return null; }
-        var catalog =string.Join("\n", pages.Select(p => $"{p.Id} = {p.Label} ({string.Join(", ", p.Aliases.Take(5))})"));
+        var catalog = string.Join("\n", pages.Select(p => $"{p.Id} = {p.Label} ({string.Join(", ", p.Aliases.Take(5))})"));
         var system = $$"""
             You route ONE request of a signed-in user (role: {{user.Role}}) in the Orange tender system to exactly one action. Reply with JSON only:
             {"action": "navigate|evaluate|latest_tender|open_tender|my_tasks|workflow_action|answer", "pageId": "<id from the list or null>", "tenderId": <number or null>}

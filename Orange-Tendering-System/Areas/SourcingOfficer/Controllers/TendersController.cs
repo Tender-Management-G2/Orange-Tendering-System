@@ -9,77 +9,175 @@ using Orange_Tendering_System.ViewModels;
 
 namespace Orange_Tendering_System.Areas.SourcingOfficer.Controllers;
 
-// Compatibility addresses plus re-tendering. Tender creation and other mutations use WorkflowController and its service.
-[Area("SourcingOfficer"), Authorize(Roles = SystemRoles.SourcingOfficer)]
-public class TendersController(ApplicationDbContext db, TenderWorkflowService workflow) : Controller
+[Area("SourcingOfficer")]
+[Authorize(Roles = SystemRoles.SourcingOfficer)]
+public class TendersController(
+    ApplicationDbContext db,
+    TenderWorkflowService workflow) : Controller
 {
-    [HttpGet] public IActionResult Index() => RedirectToAction("Index", "Workflow");
-    [HttpGet] public IActionResult Create(int id) => RedirectToAction("Index", "Workflow");
-    [HttpGet] public IActionResult Details(int id) => RedirectToAction("Details", "Workflow", new { id });
-    // Re-tendering (Tariq-final): round history and the next round go through the shared, guarded Retender service.
     [HttpGet]
     public async Task<IActionResult> Rounds(int id)
     {
-        var tender = await db.Tenders.AsNoTracking()
-            .Include(t => t.Rounds).ThenInclude(r => r.Invitations).ThenInclude(i => i.Bids)
-            .SingleOrDefaultAsync(t => t.Id == id);
-        if (tender == null) return NotFound();
+        var tender = await db.Tenders
+            .AsNoTracking()
+            .Include(tender => tender.Rounds)
+                .ThenInclude(round => round.Invitations)
+                    .ThenInclude(invitation => invitation.Bids)
+            .SingleOrDefaultAsync(tender => tender.Id == id);
 
-        var orderedRounds = tender.Rounds.OrderBy(r => r.RoundNumber).ToList();
-        var latest = orderedRounds.LastOrDefault();
-        var latestSuppliers = latest?.Invitations.Where(i => i.Bids.Any(b => b.Status == BidStatus.Submitted))
-            .Select(i => i.SupplierId).Distinct().Count() ?? 0;
-        var canStart = latest != null && latest.Status == TenderRoundStatus.Closed
-            && latest.RoundNumber < TenderWorkflowService.MaxRounds;
+        if (tender is null)
+        {
+            return NotFound();
+        }
+
+        var rounds = tender.Rounds.OrderBy(round => round.RoundNumber).ToList();
+        var latestRound = rounds.LastOrDefault();
+
+        string? nextRoundMessage = null;
+
+        if (latestRound is null)
+        {
+            nextRoundMessage = "This tender has no rounds yet.";
+        }
+        else if (latestRound.RoundNumber >= TenderWorkflowService.MaxRounds)
+        {
+            nextRoundMessage = "Four bidding rounds is the maximum. No fifth round is permitted.";
+        }
+        else if (latestRound.Status != TenderRoundStatus.Closed)
+        {
+            nextRoundMessage = "Close bidding through the tender workflow before re-tendering. Further evaluation safeguards are checked by the shared service.";
+        }
 
         var model = new TenderRoundsViewModel
         {
             TenderId = tender.Id,
             TenderTitle = tender.Title,
-            CanStartNextRound = canStart,
-            NextRoundMessage = canStart ? null : latest == null ? "This tender has no rounds yet."
-                : latest.RoundNumber >= TenderWorkflowService.MaxRounds ? "Four bidding rounds is the maximum. No fifth round is permitted."
-                : "Close bidding through the tender workflow before re-tendering. Further evaluation safeguards are checked by the shared service.",
-            Rounds = orderedRounds.Select(r =>
+            CanStartNextRound = nextRoundMessage is null,
+            NextRoundMessage = nextRoundMessage,
+            Rounds = rounds.Select(round =>
             {
-                var submitted = r.Invitations.SelectMany(i => i.Bids).Where(b => b.Status == BidStatus.Submitted).ToList();
-                var suppliers = r.Invitations.Where(i => i.Bids.Any(b => b.Status == BidStatus.Submitted))
-                    .Select(i => i.SupplierId).Distinct().Count();
-                return new TenderRoundRowViewModel(r.Id, r.RoundNumber, r.Status, r.OpensAt, r.Deadline,
-                    r.Invitations.Count, submitted.Count, suppliers);
+                var submittedBids = round.Invitations
+                    .SelectMany(invitation => invitation.Bids)
+                    .Where(bid => bid.Status == BidStatus.Submitted);
+
+                int supplierCount = round.Invitations
+                    .Where(invitation => invitation.Bids.Any(
+                        bid => bid.Status == BidStatus.Submitted))
+                    .Select(invitation => invitation.SupplierId)
+                    .Distinct()
+                    .Count();
+
+                return new TenderRoundRowViewModel(
+                    round.Id,
+                    round.RoundNumber,
+                    round.Status,
+                    round.OpensAt,
+                    round.Deadline,
+                    round.Invitations.Count,
+                    submittedBids.Count(),
+                    supplierCount);
             }).ToList()
         };
+
         return View(model);
     }
 
-    [HttpGet] public IActionResult Edit(int id) => RedirectToAction("Details", "Workflow", new { id });
-    [HttpGet] public IActionResult Timeline(int id) => RedirectToAction("Details", "Workflow", new { id });
-    [HttpGet] public IActionResult Committees(int id) => RedirectToAction("Details", "Workflow", new { id });
-    [HttpGet]
-    public async Task<IActionResult> SelectSuppliers(int id, string? category = null)
-    {
-        var tenderId = await db.TenderRounds.Where(r => r.Id == id).Select(r => (int?)r.TenderId).SingleOrDefaultAsync();
-        return tenderId.HasValue ? RedirectToAction("Details", "Workflow", new { id = tenderId.Value }) : NotFound();
-    }
-    // Old POST forms cannot bypass committee assignment, approved weights, deadlines or duplicate protection.
-    [HttpPost, ValidateAntiForgeryToken] public IActionResult Create(CreateOfficerTenderModel model) => UseTenderPage();
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> StartNextRound(int tenderId, string reason)
     {
-        if (!ModelState.IsValid) return BadRequest("Supply a valid re-tender reason.");
+        if (!ModelState.IsValid)
+        {
+            return BadRequest("Supply a valid re-tender reason.");
+        }
+
         try
         {
-            // The shared service owns authorization, tender-row locking, round limits,
-            // cancellation policy and audit history. Bidding is reopened separately with
-            // a fresh deadline, which invokes the shared supplier carry-forward rules.
             await workflow.Retender(tenderId, reason, User);
         }
-        catch (WorkflowException error) { return BadRequest(error.Message); }
-        catch (DbUpdateException) { return Conflict("The round changed. Reload before trying again."); }
-        TempData.Orange(OrangeFeedback.Popup("New round started!", "Open it through the tender workflow with a fresh deadline; eligible suppliers are then invited automatically."));
+        catch (WorkflowException error)
+        {
+            return BadRequest(error.Message);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict("The round changed. Reload before trying again.");
+        }
+
+        TempData.Orange(OrangeFeedback.Popup(
+            "New round started!",
+            "Open it through the tender workflow with a fresh deadline; eligible suppliers are then invited automatically."));
+
         return RedirectToAction("Index", "Workflow", new { open = tenderId });
     }
-    [HttpPost, ValidateAntiForgeryToken] public IActionResult InviteSupplier(int roundId, int supplierId, string category) => UseTenderPage();
-    private IActionResult UseTenderPage() => StatusCode(StatusCodes.Status409Conflict,
-        "This form has moved. Open the Tender page to continue the authorized workflow.");
+
+    // Keep existing URLs working by redirecting them to the tender workflow.
+    [HttpGet]
+    public IActionResult Index()
+    {
+        return RedirectToAction("Index", "Workflow");
+    }
+
+    [HttpGet]
+    public IActionResult Create(int id)
+    {
+        return RedirectToAction("Index", "Workflow");
+    }
+
+    [HttpGet]
+    public IActionResult Details(int id)
+    {
+        return RedirectToAction("Details", "Workflow", new { id });
+    }
+
+    [HttpGet]
+    public IActionResult Edit(int id)
+    {
+        return RedirectToAction("Details", "Workflow", new { id });
+    }
+
+    [HttpGet]
+    public IActionResult Timeline(int id)
+    {
+        return RedirectToAction("Details", "Workflow", new { id });
+    }
+
+    [HttpGet]
+    public IActionResult Committees(int id)
+    {
+        return RedirectToAction("Details", "Workflow", new { id });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> SelectSuppliers(int id, string? category = null)
+    {
+        int? tenderId = await db.TenderRounds
+            .Where(round => round.Id == id)
+            .Select(round => (int?)round.TenderId)
+            .SingleOrDefaultAsync();
+
+        if (tenderId is null)
+        {
+            return NotFound();
+        }
+
+        return RedirectToAction("Details", "Workflow", new { id = tenderId.Value });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public IActionResult Create(CreateOfficerTenderModel model)
+    {
+        return UseTenderPage();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public IActionResult InviteSupplier(int roundId, int supplierId, string category)
+    {
+        return UseTenderPage();
+    }
+
+    private IActionResult UseTenderPage()
+    {
+        return Conflict(
+            "This form has moved. Open the Tender page to continue the authorized workflow.");
+    }
 }
