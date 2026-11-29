@@ -13,6 +13,7 @@ if (chat) {
     const messages = chat.querySelector(".ai-messages");
 
     let conversationId = null;
+    let welcomed = false;
 
     function showChat(isOpen) {
         panel.hidden = !isOpen;
@@ -21,6 +22,40 @@ if (chat) {
 
         if (isOpen) {
             input.focus();
+            showWelcome();
+        }
+    }
+
+    // The first time the chat opens: greet the user by name and offer
+    // suggestions for their role (from /AiChat/Welcome).
+    async function showWelcome() {
+        if (welcomed) {
+            return;
+        }
+        welcomed = true;
+
+        try {
+            const url = chat.dataset.welcomeUrl || "/AiChat/Welcome";
+            const response = await fetch(url + "?page=" + encodeURIComponent(chat.dataset.page));
+            if (!response.ok) {
+                return;
+            }
+
+            const { welcome } = await response.json();
+            const line = showMessage("Orange AI", welcome.message);
+
+            (welcome.suggestions || []).forEach(suggestion => {
+                const choice = document.createElement("button");
+                choice.type = "button";
+                choice.className = "ai-chip";
+                choice.textContent = suggestion;
+                choice.addEventListener("click", () => send(suggestion));
+                line.appendChild(document.createElement("br"));
+                line.appendChild(choice);
+            });
+            messages.prepend(line);
+        } catch {
+            // The chat still works without the welcome.
         }
     }
 
@@ -79,6 +114,7 @@ if (chat) {
 
         messages.appendChild(line);
         messages.scrollTop = messages.scrollHeight;
+        return line;
     }
 
     function readPayload(payload) {
@@ -122,6 +158,9 @@ if (chat) {
         input.value = "";
         sendButton.disabled = true;
 
+        // The AI model can take a while; show that the request is running.
+        const waiting = showMessage("Orange AI", "… جارٍ التفكير / Thinking …");
+
         try {
             const response = await fetch(chat.dataset.sendUrl, {
                 method: "POST",
@@ -158,6 +197,7 @@ if (chat) {
             showMessage("خطأ", error.message);
             input.value = message;
         } finally {
+            waiting.remove();
             sendButton.disabled = false;
             input.focus();
         }

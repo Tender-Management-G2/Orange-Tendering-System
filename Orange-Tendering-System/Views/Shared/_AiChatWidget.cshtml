@@ -7,7 +7,8 @@
 <div class="ai-chat" data-ai-chat
      data-csrf="@AiAntiforgery.GetAndStoreTokens(Context).RequestToken"
      data-page="@pageContext"
-     data-send-url="@Url.Action("Send", "AiChat", new { area = "" })">
+     data-send-url="@Url.Action("Send", "AiChat", new { area = "" })"
+     data-welcome-url="@Url.Action("Welcome", "AiChat", new { area = "" })">
     <button type="button" class="ai-fab" aria-expanded="false"
             aria-controls="chatPanel" aria-label="Open Orange AI">
         AI
