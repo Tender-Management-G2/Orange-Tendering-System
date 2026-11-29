@@ -1,0 +1,14 @@
+{
+  "name": "orange-auth-academy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive learning portal for the Authentication and Face Recognition code of Orange Tendering System.",
+  "type": "module",
+  "scripts": {
+    "extract": "node tools/extract-sources.mjs",
+    "verify": "node tools/verify.mjs",
+    "check": "node tools/extract-sources.mjs && node tools/verify.mjs",
+    "start": "node tools/extract-sources.mjs && node tools/verify.mjs && node tools/serve.mjs",
+    "serve": "node tools/serve.mjs"
+  }
+}

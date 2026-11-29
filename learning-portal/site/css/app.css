@@ -517,13 +517,24 @@ svg .mono { font-family: var(--mono); }
   .transform { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
-  .app { grid-template-columns: 1fr; }
-  .sidebar { position: static; height: auto; max-height: 50vh; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: static; height: auto; max-height: 50vh; min-width: 0; }
+  .widget, .card, .sim .pane { min-width: 0; }
   .content { padding: 18px 16px 60px; }
   .topbar { padding: 10px 16px; flex-wrap: wrap; }
   .grid-2, .grid-3, .chap-cards, .matrix, .verdicts, .match-grid, .cap-stage, .store, .tree-inputs { grid-template-columns: 1fr; }
   .cam { width: 100%; }
+  html, body { overflow-x: hidden; }
+  .lesson-head h1, .home-hero h1 { font-size: 1.45rem; }
+  .search { max-width: none; flex-basis: 100%; }
+  .otp-cells span { width: 38px; height: 48px; font-size: 1.2rem; }
+  .flow .step { flex-basis: 100%; margin-right: 0; }
+  .flow .step::after { content: none; }
+  .fn-doc > header, .fn-doc .sec { padding-inline: 14px; }
+  .card { padding: 16px; }
+  table.t { display: block; overflow-x: auto; }
 }
+h1, h2, h3, h4, .lede, .fn-doc > header .meta, .cv-head .path { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }

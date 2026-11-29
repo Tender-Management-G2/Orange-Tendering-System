@@ -36,6 +36,9 @@ public class IntelligenceService
     private readonly IHttpContextAccessor httpContextAccessor;
     private DataScope? scope; // the signed-in user's scope, found once per request
 
+    // CONSTRUCTOR — dependency injection (registered as scoped in Program.cs, so one instance per request).
+    // Receives the EF Core database context, the in-memory cache for snapshots and the HTTP context accessor
+    // used to find the signed-in user. It only stores them; nothing is loaded here.
     public IntelligenceService(ApplicationDbContext db, IMemoryCache cache, IHttpContextAccessor httpContextAccessor)
     {
         this.db = db;
@@ -47,18 +50,26 @@ public class IntelligenceService
     // 2. One method per tab request (called by IntelligenceController)
     // ======================================================================
 
+    // OVERVIEW TAB — data behind GET /Intelligence/Overview.
+    // Loads the authorized snapshot for the period (cached unless refresh = true), then lets
+    // OverviewCalculator build the KPI tiles, lifecycle funnel and attention list (MinimumOffers = 3).
     public async Task<OverviewData> GetOverviewAsync(string? from, string? to, bool refresh, CancellationToken ct)
     {
         ProcurementSnapshot snapshot = await LoadSnapshotAsync(from, to, refresh, ct);
         return OverviewCalculator.Build(snapshot, MinimumOffers);
     }
 
+    // SUPPLIERS TAB — data behind GET /Intelligence/Suppliers.
+    // Loads the authorized snapshot for the period, then lets SupplierCalculator apply the filters and build
+    // every Suppliers-tab section, using MinimumSharedRounds (2) for competition groups and MinimumOffers (3).
     public async Task<SuppliersData> GetSuppliersAsync(string? from, string? to, SupplierFilters filters, bool refresh, CancellationToken ct)
     {
         ProcurementSnapshot snapshot = await LoadSnapshotAsync(from, to, refresh, ct);
         return SupplierCalculator.Build(snapshot, filters, MinimumSharedRounds, MinimumOffers);
     }
 
+    // SUPPLIERS TAB — supplier details panel (GET /Intelligence/SupplierDetails).
+    // Loads the snapshot for the period (cached copy allowed) and builds one supplier's details.
     // Returns null when the supplier is not in the user's authorized scope.
     public async Task<SupplierDetails?> GetSupplierDetailsAsync(int supplierId, string? from, string? to, CancellationToken ct)
     {
@@ -66,7 +77,9 @@ public class IntelligenceService
         return SupplierCalculator.BuildDetails(snapshot, supplierId);
     }
 
+    // SUPPLIERS TAB — Supplier Offer Comparison (GET /Intelligence/CompareSuppliers).
     // Uses all recorded history (not the date filter), like the AI Studio supplier facts.
+    // Checks both suppliers are in the snapshot, then lets SupplierCalculator.CompareOffers build the rows.
     // Returns null when either supplier is not in the user's authorized scope.
     public async Task<List<OfferComparison>?> CompareSuppliersAsync(int supplierA, int supplierB, CancellationToken ct)
     {
@@ -78,6 +91,9 @@ public class IntelligenceService
         return SupplierCalculator.CompareOffers(snapshot, supplierA, supplierB);
     }
 
+    // SUPPLIERS TAB — "What-if: market dependency" (POST /Intelligence/Simulate).
+    // Loads the snapshot for the requested period, keeps at most ten distinct supplier ids (extra ids are ignored),
+    // checks each one is in scope, then lets SupplierCalculator.Simulate replay the period without them.
     // Returns null when no supplier was chosen or a chosen supplier is not in the user's authorized scope.
     public async Task<SimulationResult?> SimulateAsync(SimulateRequest request, CancellationToken ct)
     {
@@ -106,12 +122,17 @@ public class IntelligenceService
         return SupplierCalculator.Simulate(snapshot, supplierIds, MinimumOffers);
     }
 
+    // TENDERS TAB — data behind GET /Intelligence/Tenders.
+    // Loads the authorized snapshot for the period (cached unless refresh = true), then lets TenderCalculator
+    // build the tender list and the market charts (MinimumOffers = 3 marks low competition).
     public async Task<TendersData> GetTendersAsync(string? from, string? to, bool refresh, CancellationToken ct)
     {
         ProcurementSnapshot snapshot = await LoadSnapshotAsync(from, to, refresh, ct);
         return TenderCalculator.Build(snapshot, MinimumOffers);
     }
 
+    // TENDERS TAB — the selected tender (GET /Intelligence/TenderDetails).
+    // Loads the snapshot for the period (cached copy allowed) and builds that tender's lifecycle and cycles.
     // Returns null when the tender is not in the user's scope or has no bidding cycle in the period.
     public async Task<TenderDetails?> GetTenderDetailsAsync(int tenderId, string? from, string? to, CancellationToken ct)
     {
@@ -123,8 +144,12 @@ public class IntelligenceService
     // 3. Loading the authorized data (scope + cache)
     // ======================================================================
 
-    // The procurement records of the period that this user may analyse. Also used by IntelligenceExportService
-    // (refresh = true, so a file is never built from old data) and IntelligenceAiService (whole history).
+    // SHARED LOADER — every tab request, IntelligenceExportService and IntelligenceAiService go through here.
+    // Returns the procurement records of the period that this user may analyse (a ProcurementSnapshot).
+    // Steps: parse the from/to dates, find the user's scope, reuse a cached snapshot (60 s) for the same
+    // scope + period, or load a new one from the database and cache it. refresh = true drops the cached copy first.
+    // Export always passes refresh = true, so a file is never built from old data; the AI service uses the
+    // whole history (from = to = null).
     public async Task<ProcurementSnapshot> LoadSnapshotAsync(string? from, string? to, bool refresh, CancellationToken ct)
     {
         DateRange period = DateRange.Parse(from, to);
@@ -146,8 +171,10 @@ public class IntelligenceService
         return snapshot;
     }
 
+    // DATA SCOPE — which records the signed-in user may analyse (used by LoadSnapshotAsync).
     // Procurement roles, Admin and the top executives see the whole market. Anyone else sees only the tenders of their
     // department and the tenders whose committee they sit on (and only the suppliers invited to them).
+    // A Supplier gets an empty scope. Queries Users and Tenders for scoped users; the result is kept for the request.
     // The Intelligence page itself is for Sourcing Officers (market view); the rule also protects any other caller.
     private async Task<DataScope> GetScopeAsync(CancellationToken ct)
     {
@@ -183,6 +210,8 @@ public class IntelligenceService
         return scope;
     }
 
+    // DATA SCOPE helper of GetScopeAsync: true when the user has a "whole market" role —
+    // Admin, Sourcing Officer, Sourcing Manager or one of the TopExecutiveRoles.Allowed roles. No database access.
     private static bool HasMarketView(ClaimsPrincipal user)
     {
         if (user.IsInRole(SystemRoles.Admin) || user.IsInRole(SystemRoles.SourcingOfficer) || user.IsInRole(SystemRoles.SourcingManager))
@@ -203,6 +232,10 @@ public class IntelligenceService
     // 4. EF Core queries (read-only: AsNoTracking, projections with Select)
     // ======================================================================
 
+    // DATABASE LOAD — the only place the module queries procurement tables (read-only, AsNoTracking).
+    // Builds the ProcurementSnapshot for one period and scope: suppliers, tenders, bidding cycles in the period,
+    // their invitations, the latest submitted offer per invitation with its lines and total, supplier document
+    // statuses and winner-notification dates. Every tab, export and AI prompt is calculated from this snapshot.
     // Sealing rule: the offers of a bidding cycle may be analysed only after bidding has closed. Offers of a cycle that is
     // still open are counted as "sealed" and never loaded with their prices, so no chart, file or AI prompt can show them.
     private async Task<ProcurementSnapshot> LoadFromDatabaseAsync(DateRange period, DataScope userScope, CancellationToken ct)
@@ -355,6 +388,7 @@ public class IntelligenceService
         return snapshot;
     }
 
+    // SEALING RULE — used by LoadFromDatabaseAsync for every bidding cycle (and tested in Tests/RadarChecks).
     // A cycle is "unsealed" (its offers may be analysed) when it is Closed, Failed or SentToEvaluation,
     // or when it is Open but its deadline has passed. Draft cycles and open cycles before the deadline stay sealed.
     public static bool IsUnsealed(TenderRoundStatus status, DateTime? deadline, DateTime now)
@@ -370,7 +404,9 @@ public class IntelligenceService
     // 5. Small rules shared by the three calculators
     // ======================================================================
 
+    // SHARED DISPLAY HELPER — used by SupplierCalculator and TenderCalculator wherever a name is shown.
     // The fictional demo dataset starts every name with "RADAR DEMO "; the page never shows that prefix.
+    // Removes "RADAR DEMO - " or "RADAR DEMO " from the start; any other name is returned unchanged ("" for null).
     public static string CleanName(string? name)
     {
         string text = name ?? "";
@@ -385,6 +421,8 @@ public class IntelligenceService
         return text;
     }
 
+    // SHARED DISPLAY HELPER — bidding cycle label, used by OverviewCalculator ("Worth your attention")
+    // and IntelligenceExportService (file rows).
     // "Initial Bidding" for cycle 1, "Re-tendering — Cycle 2" for later cycles.
     public static string CycleLabel(int roundNumber)
     {
@@ -395,7 +433,10 @@ public class IntelligenceService
         return "Re-tendering — Cycle " + roundNumber;
     }
 
+    // SHARED CALCULATION — median of money values (offer totals), used by TenderCalculator
+    // (median of each Offers by Bidding Cycle group) and SupplierCalculator.
     // Median = the middle value after sorting (or the average of the two middle values). 0 when the list is empty.
+    // Sorts a copy, so the caller's list is not reordered.
     public static decimal Median(List<decimal> values)
     {
         if (values.Count == 0)
@@ -412,7 +453,9 @@ public class IntelligenceService
         return (sorted[middle - 1] + sorted[middle]) / 2;
     }
 
-    // Same rule for durations in days; null (not 0) when there is nothing to measure.
+    // SHARED CALCULATION — median of durations in days, used by OverviewCalculator for the
+    // "median lifecycle" KPI and the median days of each Tender Lifecycle funnel step.
+    // Same rule as above; null (not 0) when there is nothing to measure, so the page can say "not recorded".
     public static double? Median(List<double> values)
     {
         if (values.Count == 0)
@@ -429,7 +472,9 @@ public class IntelligenceService
         return (sorted[middle - 1] + sorted[middle]) / 2;
     }
 
+    // SHARED COMPARISON RULE — used by TenderCalculator (Offers by Bidding Cycle groups) and SupplierCalculator.
     // Two offers are "structurally comparable" when they price the same tender items, units and quantities.
+    // Builds a text key from the offer's lines sorted by item id; equal keys mean comparable offers.
     // Example key: "11:UNIT:10:10|12:UNIT:10:10" (item id : unit : tender quantity : offered quantity).
     public static string StructureKey(BidRecord bid)
     {
@@ -445,7 +490,9 @@ public class IntelligenceService
         return string.Join("|", parts);
     }
 
-    // The context bar of every tab: scope label, period, demo marker and how many cycles were analysed.
+    // SHARED — the context bar of the Overview, Suppliers and Tenders tabs (called by all three calculators).
+    // Copies the scope label, period label and tender count from the snapshot, counts the unsealed cycles,
+    // and sets the "Demo dataset" marker. Processes an existing snapshot; no database access.
     public static PageContext BuildContext(ProcurementSnapshot snapshot)
     {
         PageContext context = new PageContext();
@@ -473,7 +520,10 @@ public class IntelligenceService
         return context;
     }
 
+    // SHARED AWARD RULE — used by TenderCalculator (Official awards, awarded supplier of a tender)
+    // and SupplierCalculator (supplier wins and awarded values).
     // Official awards: a tender whose AwardedBidId points to a visible (closed-cycle) offer. Oldest award first.
+    // The award value is that offer's total in that offer's currency.
     public static List<AwardRecord> FindAwards(ProcurementSnapshot snapshot)
     {
         Dictionary<int, BidRecord> bidsById = new Dictionary<int, BidRecord>();
@@ -506,6 +556,8 @@ public class IntelligenceService
         return awards.OrderBy(award => award.AwardedAt).ToList();
     }
 
+    // SHARED COMPETITION RULE — used by SupplierCalculator (Market relationships / competition groups)
+    // and TenderCalculator (most frequent competitor pairs under "By department").
     // Supplier pairs that submitted offers in the same closed bidding cycle.
     // Key "3-7" = suppliers 3 and 7 (smaller id first); value = the ids of the shared cycles.
     public static Dictionary<string, List<int>> FindSharedRounds(ProcurementSnapshot snapshot)
@@ -548,12 +600,14 @@ public class IntelligenceService
         return pairs;
     }
 
-    // "3-7" -> 3 and 7
+    // SHARED PAIR KEY HELPER — reads the first supplier id of a FindSharedRounds key: "3-7" -> 3.
+    // Used by SupplierCalculator and TenderCalculator.
     public static int FirstOfPair(string key)
     {
         return int.Parse(key.Split('-')[0]);
     }
 
+    // SHARED PAIR KEY HELPER — reads the second supplier id of a FindSharedRounds key: "3-7" -> 7.
     public static int SecondOfPair(string key)
     {
         return int.Parse(key.Split('-')[1]);

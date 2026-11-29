@@ -22,3 +22,5 @@ Face recognition, device passkeys and the "use my phone" QR / email-link flows c
 dotnet Tests/AuthSmoke/bin/Release/net10.0/AuthSmoke.dll --biometric-checks   # BiometricChecks + PhonePasskeyChecks
 dotnet Tests/AuthSmoke/bin/Release/net10.0/AuthSmoke.dll --phone-checks       # PhonePasskeyChecks only
 ```
+
+The page script itself has two Node checks that need no database: `node Tests/AuthSmoke/FaceCaptureChecks.js` (face capture loop) and `node Tests/AuthSmoke/BiometricButtonChecks.js` (every enrollment button is connected exactly once).

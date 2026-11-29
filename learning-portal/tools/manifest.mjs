@@ -8,6 +8,7 @@ const P = 'Orange-Tendering-System/';
 
 export const manifest = [
   // ---------------------------------------------------------------- Registration
+  { id: 'Register.Usings', file: A + 'Register.cshtml.cs', sig: 'using System.ComponentModel.DataAnnotations;', to: 'namespace Orange_Tendering_System.Areas.Identity.Pages.Account;', name: 'Register.cshtml.cs (using directives + namespace)' },
   { id: 'Register.Class', file: A + 'Register.cshtml.cs', sig: 'public class RegisterModel : PageModel', to: 'get { return SupplierCategories.All; }', toOffset: 2, name: 'RegisterModel (fields, constructor, bound properties)' },
   { id: 'Register.InputModel', file: A + 'Register.cshtml.cs', sig: 'public class InputModel', name: 'RegisterModel.InputModel' },
   { id: 'Register.OnPostAsync', file: A + 'Register.cshtml.cs', sig: 'public async Task<IActionResult> OnPostAsync()', name: 'RegisterModel.OnPostAsync()' },

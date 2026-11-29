@@ -197,7 +197,6 @@ function showStatus(text, isError) {
 // Every tab answer contains a "context" object (PageContext in IntelligenceModels.cs).
 function showContext(context) {
   document.getElementById('ctx-scope').textContent = context.scope || tr('Authorized scope', 'النطاق المصرح');
-  document.getElementById('ctx-demo').hidden = !context.isDemo;
   if (context.tenderCount === 0 && !context.isWholeMarket) {
     showStatus(tr('No authorized tenders in this scope. Data appears when a tender of your department or committee falls inside the period.',
       'لا توجد عطاءات مصرح بها في هذا النطاق. تظهر البيانات عندما يقع عطاء لجهتك أو لجنتك ضمن الفترة.'));

@@ -276,13 +276,7 @@
 .oi-insights-head p { margin-top: 6px; color: var(--rd-muted); font-size: clamp(14px, 1.2vw, 18px); }
 .oi-insights-badge { flex: none; padding: 10px 16px; border-radius: 13px; border: 1px solid #ffd5b7; background: #fff0e4; color: #dc4d00; font-weight: 700; font-size: 14px; }
 :root[data-theme="dark"] .oi-insights-badge { background: rgba(255, 121, 0, .13); border-color: rgba(255, 121, 0, .35); color: #ffa25d; }
-.oi-insight-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 2px; border: 1px solid var(--rd-line); border-radius: 16px; background: var(--rd-surface-2); box-shadow: 0 3px 10px rgba(16, 36, 60, .05); }
-.oi-insight-tabs button { display: inline-flex; justify-content: center; align-items: center; gap: 14px; min-width: 0; min-height: 58px; padding: 10px 14px; border: 1px solid transparent; border-radius: 13px; background: transparent; color: var(--rd-ink-2); font-size: clamp(14px, 1.25vw, 18px); font-weight: 700; cursor: pointer; transition: background 180ms, color 180ms, box-shadow 180ms; }
-.oi-insight-tabs button > span { font-size: 25px; line-height: 1; font-weight: 500; }
-.oi-insight-tabs button:hover { color: var(--rd-orange-strong); background: var(--rd-orange-soft); }
-.oi-insight-tabs button[aria-selected="true"] { color: #df5400; border-color: var(--rd-orange-strong); background: linear-gradient(110deg, var(--rd-orange-soft), var(--rd-surface)); box-shadow: 0 5px 15px rgba(245, 102, 0, .14); }
-:root[data-theme="dark"] .oi-insight-tabs button[aria-selected="true"] { color: #ff9c55; }
-.oi-insight-context { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 18px 0 24px; }
+.oi-insight-context { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
 .oi-insight-context > span { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 48px; padding: 8px 14px; border: 1px solid var(--rd-line); border-radius: 12px; color: var(--rd-ink-2); box-shadow: 0 3px 9px rgba(16, 36, 60, .04); font-size: 14px; }
 .oi-insight-context b { color: var(--rd-ink); white-space: nowrap; }
 .oi-insight-context b::after { content: ' ·'; color: var(--rd-muted); font-weight: 400; }
@@ -324,7 +318,6 @@
   .oi-tender-layout, .oi-two { grid-template-columns: 1fr; }
   .oi-insights-head { flex-wrap: wrap; }
   .oi-insights-badge { margin-inline-start: 70px; }
-  .oi-insight-tabs button { flex-direction: column; gap: 4px; text-align: center; }
   .oi-tender-list { position: static; }
   .oi-tender-list ul { max-height: 320px; }
 
@@ -335,8 +328,6 @@
   .oi-insights-head { gap: 10px; }
   .oi-insights-head > div { padding-inline-start: 10px; }
   .oi-insights-badge { margin-inline-start: 0; }
-  .oi-insight-tabs { display: flex; overflow-x: auto; }
-  .oi-insight-tabs button { flex: 0 0 185px; }
   .oi-insight-context, .oi-insight-takeaways { grid-template-columns: 1fr; }
   .oi-insight-takeaways .oi-takeaway-label { grid-column: auto; }
   .oi-insight-panels .rd-chart { height: 390px; }

@@ -9,6 +9,14 @@ public static class OverviewCalculator
     // The five funnel steps, in order. "round" (cycle created) is shown on the Tenders tab only.
     private static readonly string[] FunnelSteps = { "created", "invited", "closed", "awarded", "notified" };
 
+    // OVERVIEW TAB — the whole tab in one call (from IntelligenceService.GetOverviewAsync).
+    // Processes an existing snapshot (no database access) and fills OverviewData:
+    //   KPIs: tenders in scope / completed / in progress (state "In progress" or "Awarded"), suppliers and participating suppliers,
+    //         submitted and sealed offers, median lifecycle (tender created -> winner notification sent).
+    //   Tender Lifecycle funnel: for each step, how many tenders reached it, their share and median days.
+    //   Worth your attention: low-competition closed cycles (< minimumOffers offers), the two oldest tenders
+    //         still in progress, and suppliers invited to closed cycles who never submitted an offer.
+    // It reuses TenderCalculator and SupplierCalculator so its numbers match the other two tabs.
     public static OverviewData Build(ProcurementSnapshot snapshot, int minimumOffers)
     {
         OverviewData data = new OverviewData();

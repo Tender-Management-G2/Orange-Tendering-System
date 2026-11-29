@@ -11,6 +11,10 @@ public static class TenderCalculator
     // 1. The Tenders tab: list of tenders + market charts
     // ==================================================================
 
+    // TENDERS TAB — the whole tab response (from IntelligenceService.GetTendersAsync).
+    // Processes an existing snapshot (no database access) and fills TendersData:
+    // the "All tenders" list (newest first), the tender selected when the tab opens, Supplier Participation
+    // by Bidding Cycle, By department (with the most frequent competitor pairs) and Official awards.
     public static TendersData Build(ProcurementSnapshot snapshot, int minimumOffers)
     {
         TendersData data = new TendersData();
@@ -49,6 +53,8 @@ public static class TenderCalculator
         return data;
     }
 
+    // TENDERS TAB — helper of Build for choosing the default selected tender.
+    // True when at least one of the tender's bidding cycles is unsealed (Analysed) and has offers.
     private static bool HasOpenedOffers(TenderDetails tender)
     {
         foreach (TenderRound round in tender.Rounds)
@@ -61,7 +67,10 @@ public static class TenderCalculator
         return false;
     }
 
-    // Supplier participation per closed bidding cycle (oldest first): invited vs submitted vs compliant.
+    // TENDERS TAB — Supplier Participation by Bidding Cycle chart (also feeds "By department").
+    // Also reused by OverviewCalculator for the "low competition" item of "Worth your attention".
+    // For each unsealed cycle (oldest first): invitations, submitted offers, compliant offers and bidder names.
+    // Business rule: LowCompetition = submitted offers < minimumOffers (3).
     public static List<RoundCompetition> BuildCompetition(ProcurementSnapshot snapshot, int minimumOffers)
     {
         List<RoundCompetition> result = new List<RoundCompetition>();
@@ -113,7 +122,9 @@ public static class TenderCalculator
         return result;
     }
 
-    // Average offers per closed cycle, per department (lowest average first).
+    // TENDERS TAB — "By department" chart (Average offers per bidding cycle).
+    // Groups the BuildCompetition rows by department and adds up cycles and offers.
+    // AverageBids = offers / cycles, rounded to 2 decimals; lowest average first.
     private static List<DepartmentCompetition> BuildDepartments(List<RoundCompetition> rounds)
     {
         List<DepartmentCompetition> result = new List<DepartmentCompetition>();
@@ -143,7 +154,9 @@ public static class TenderCalculator
         return result.OrderBy(department => (double)department.Bids / department.Rounds).ToList();
     }
 
-    // The five supplier pairs that met most often in closed cycles.
+    // TENDERS TAB — "Most frequent competitor pairs" list under "By department".
+    // Uses IntelligenceService.FindSharedRounds and SupplierCalculator.MakePair, then keeps
+    // the five supplier pairs that met most often in closed cycles.
     private static List<SupplierPair> BuildRecurringPairs(ProcurementSnapshot snapshot)
     {
         Dictionary<string, List<int>> sharedRounds = IntelligenceService.FindSharedRounds(snapshot);
@@ -157,8 +170,10 @@ public static class TenderCalculator
         return pairs.OrderByDescending(pair => pair.SharedRounds).Take(5).ToList();
     }
 
-    // Official award value per currency, by supplier and by department.
-    // HHI (concentration) = sum of squared shares. Example: shares 60% and 40% -> 0.36 + 0.16 = 0.52.
+    // TENDERS TAB — Official awards donut and table.
+    // Official award value per currency, by supplier and by department (currencies are never added together).
+    // Each share = value / currency total; suppliers keep their colour from SupplierCalculator.BuildStats.
+    // HHI (concentration) = sum of squared supplier shares. Example: shares 60% and 40% -> 0.36 + 0.16 = 0.52.
     private static List<AwardDistribution> BuildAwardDistributions(ProcurementSnapshot snapshot)
     {
         List<AwardRecord> awards = IntelligenceService.FindAwards(snapshot);
@@ -214,6 +229,9 @@ public static class TenderCalculator
         return result;
     }
 
+    // TENDERS TAB — helper of BuildAwardDistributions (Official awards).
+    // Adds one award to the matching share (same supplier id, or same cleaned department name when
+    // supplierId is null), or creates a new share. Only value and count are added here; shares are set later.
     private static void AddShare(List<AwardShare> shares, string name, int? supplierId, decimal value)
     {
         foreach (AwardShare share in shares)
@@ -239,6 +257,8 @@ public static class TenderCalculator
     // 2. One tender: lifecycle, bidding cycles and offers
     // ==================================================================
 
+    // SHARED — every tender in the snapshot as TenderDetails, newest first.
+    // Used by Build (the "All tenders" list) and by OverviewCalculator (KPIs, funnel, oldest in-progress tenders).
     public static List<TenderDetails> BuildAllTenders(ProcurementSnapshot snapshot)
     {
         Dictionary<int, AwardRecord> awardByTender = LatestAwardPerTender(snapshot);
@@ -250,6 +270,9 @@ public static class TenderCalculator
         return result;
     }
 
+    // TENDERS TAB — the selected tender (from IntelligenceService.GetTenderDetailsAsync).
+    // Finds the tender in the snapshot and builds its details; returns null when it is not in the snapshot
+    // (outside the user's scope or with no bidding cycle in the period).
     public static TenderDetails? BuildTender(ProcurementSnapshot snapshot, int tenderId)
     {
         TenderRecord? tender = snapshot.Tender(tenderId);
@@ -260,6 +283,9 @@ public static class TenderCalculator
         return BuildTender(snapshot, tender, LatestAwardPerTender(snapshot));
     }
 
+    // TENDERS TAB — helper of BuildAllTenders and BuildTender.
+    // Maps tender id -> its official award (from IntelligenceService.FindAwards); when a tender has
+    // several, the one with the latest AwardedAt is kept.
     private static Dictionary<int, AwardRecord> LatestAwardPerTender(ProcurementSnapshot snapshot)
     {
         Dictionary<int, AwardRecord> result = new Dictionary<int, AwardRecord>();
@@ -273,6 +299,11 @@ public static class TenderCalculator
         return result;
     }
 
+    // TENDERS TAB — one tender's KPIs, Tender Lifecycle and bidding cycles (also used for every Overview tender).
+    // Fills title, department, status, estimated value, award (supplier, value, currency) and winner notification,
+    // days to award / to notification and days so far, then the State:
+    // Completed (winner notified) > Stopped (cancelled / rejected) > Awarded > In progress.
+    // Adds the six lifecycle milestones from their own timestamps and one TenderRound per bidding cycle.
     private static TenderDetails BuildTender(ProcurementSnapshot snapshot, TenderRecord tender, Dictionary<int, AwardRecord> awardByTender)
     {
         TenderDetails details = new TenderDetails();
@@ -370,6 +401,9 @@ public static class TenderCalculator
         return details;
     }
 
+    // TENDERS TAB — Tender Lifecycle: adds one milestone (key, label, timestamp, source column) to the tender.
+    // DaysFromCreation is filled only when the timestamp is recorded; a missing milestone stays empty.
+    // The Overview lifecycle funnel reads these same stages.
     private static void AddStage(TenderDetails details, TenderRecord tender, string key, string label, DateTime? at, string source)
     {
         TenderStage stage = new TenderStage();
@@ -384,6 +418,8 @@ public static class TenderCalculator
         details.Stages.Add(stage);
     }
 
+    // TENDERS TAB — helper of BuildTender for "days to award" and "days to notification".
+    // Days between tender creation and the end date, rounded to 1 decimal; null when the end date is not recorded.
     private static double? DaysFromCreation(TenderRecord tender, DateTime? end)
     {
         if (end == null)
@@ -393,6 +429,11 @@ public static class TenderCalculator
         return Math.Round((end.Value - tender.CreatedAt).TotalDays, 1);
     }
 
+    // TENDERS TAB — Offers by Bidding Cycle (one bidding cycle of the selected tender).
+    // Counts the cycle's invitations. A sealed cycle stops there: no offer count or offer details.
+    // For an unsealed cycle: groups offers with item lines and a positive total by currency + item structure,
+    // takes each group's median, lists every offer cheapest first (awarded flag, compliance, delivery days,
+    // comparison note, relative-to-median when the group has 2+ offers), and orders the groups largest first.
     private static TenderRound BuildRound(ProcurementSnapshot snapshot, RoundRecord round, AwardRecord? award)
     {
         TenderRound view = new TenderRound();

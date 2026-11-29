@@ -58,7 +58,6 @@ Every element that a script fills has an id; the comment above each block names 
             <button type="button" class="rd-icon-btn" id="ctx-refresh" aria-label="@L("Refresh analysis", "تحديث التحليل")" title="@L("Refresh analysis", "تحديث التحليل")"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" /></svg></button>
         </div>
         <div class="oi-chips" id="ctx-chips" aria-live="polite"></div>
-        <b class="rd-demo" id="ctx-demo" hidden>@L("Demo dataset", "بيانات تجريبية")</b>
         <div class="rd-status" role="status" aria-live="polite" id="ctx-status"></div>
     </div>
 
@@ -189,31 +188,23 @@ Every element that a script fills has an id; the comment above each block names 
             <div class="oi-directory-table" id="sup-table"></div>
         </article>
 
-        @* renderSupplierInsights: two charts (switch with the two insight tabs) + key takeaways *@
+        @* renderSupplierInsights: participation chart + key takeaways *@
         <section class="oi-insights" aria-labelledby="oi-insights-title">
             <header class="oi-insights-head">
                 <span class="oi-insights-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 18v-4m7 4V6m7 12v-8" /></svg></span>
                 <div><h3 id="oi-insights-title">@L("Supplier Performance Analytics", "تحليلات أداء الموردين")</h3><p>@L("Insights into supplier participation, pricing, and competitive positioning, calculated from recorded offers.", "رؤى حول مشاركة الموردين وأسعارهم وموقعهم التنافسي، محسوبة من العروض المسجلة.")</p></div>
                 <span class="oi-insights-badge">✦ &nbsp;@L("Procurement Intelligence", "ذكاء المشتريات")</span>
             </header>
-            <div class="oi-insight-tabs" role="tablist" aria-label="@L("Supplier insights", "رؤى الموردين")">
-                <button type="button" role="tab" id="oi-insight-landscape-tab" aria-controls="oi-insight-landscape" aria-selected="false" tabindex="-1" data-insight-tab="landscape"><span aria-hidden="true">✣</span>@L("Participation vs Response Rate", "المشاركة مقابل معدل الاستجابة")</button>
-                <button type="button" role="tab" id="oi-insight-positions-tab" aria-controls="oi-insight-positions" aria-selected="true" data-insight-tab="positions"><span aria-hidden="true">⌁</span>@L("Price Position Over Time", "موقع السعر عبر الزمن")</button>
-            </div>
             <div class="oi-insight-context" aria-live="polite">
                 <span><b>@L("Suppliers", "الموردون")</b><span id="ins-suppliers">@L("All in scope", "جميع الموردين في النطاق")</span></span>
                 <span><b>@L("Category", "الفئة")</b><span id="ins-category">@L("All categories", "جميع الفئات")</span></span>
                 <span><b>@L("Date range", "الفترة")</b><span id="ins-period">@L("All history", "كل الفترات")</span></span>
-                <span><b>@L("Compare", "المقارنة")</b><span id="ins-compare">@L("vs. bidding cycle median", "مقابل وسيط دورة العطاء")</span></span>
+                <span><b>@L("Compare", "المقارنة")</b><span id="ins-compare">@L("offers ÷ invitations", "العروض ÷ الدعوات")</span></span>
             </div>
             <div class="oi-insight-panels">
-                <article class="rd-card" id="oi-insight-landscape" role="tabpanel" aria-labelledby="oi-insight-landscape-tab" data-insight-panel="landscape" hidden>
+                <article class="rd-card" id="oi-insight-landscape">
                     <header><div><h3 id="ins-landscape-title">@L("Participation and success", "المشاركة والنجاح")</h3><p id="ins-landscape-note"></p></div><button type="button" class="rd-link" data-table-for="landscape">@L("Table", "جدول")</button></header>
                     <div class="rd-chart" id="chart-sup-landscape" role="img" aria-label="@L("Supplier landscape chart", "مخطط خريطة الموردين")"></div>
-                </article>
-                <article class="rd-card" id="oi-insight-positions" role="tabpanel" aria-labelledby="oi-insight-positions-tab" data-insight-panel="positions">
-                    <header><div><h3>@L("Price position over time", "موقع السعر عبر الزمن")</h3><p>@L("Each offer vs. its bidding cycle median, same currency · below 0 = cheaper", "كل عرض مقابل وسيط دورة عطائه · أقل من 0 = أرخص")</p></div><button type="button" class="rd-link" data-table-for="positions">@L("Table", "جدول")</button></header>
-                    <div class="rd-chart" id="chart-sup-positions" role="img" aria-label="@L("Relative price position chart", "مخطط موقع السعر النسبي")"></div>
                 </article>
             </div>
             <div class="oi-insight-takeaways" id="ins-takeaways" aria-live="polite"></div>

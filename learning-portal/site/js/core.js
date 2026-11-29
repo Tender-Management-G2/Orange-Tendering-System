@@ -43,7 +43,7 @@
       var name = label || (f ? f.name : id);
       return '<a href="#/fn/' + encodeURIComponent(id) + '" class="inline-code">' + OA.esc(name) + '</a>';
     });
-    s = s.replace(/\[\[syn:([^\]|]+)(?:\|([^\]]+))?\]\]/g, function (_, term, label) {
+    s = s.replace(/\[\[syn:((?:\[[^\]]*\]|[^\]|])+)(?:\|([^\]]+))?\]\]/g, function (_, term, label) {
       return '<a href="#/syntax/' + encodeURIComponent(term) + '" class="inline-code">' + OA.esc(label || term) + '</a>';
     });
     s = s.replace(/\[\[lesson:([^\]|]+)(?:\|([^\]]+))?\]\]/g, function (_, id, label) {
@@ -54,7 +54,14 @@
       return '<a href="#/' + p + '">' + label + '</a>';
     });
     s = s.replace(/`([^`]+)`/g, function (_, code) { return '<code>' + OA.esc(code) + '</code>'; });
-    return s;
+    // Outside <code>: **bold**, and keep Latin names like OnPostAsync() left-to-right inside Arabic text.
+    return s.split(/(<code[\s\S]*?<\/code>|<[^>]+>)/).map(function (part) {
+      if (part.charAt(0) === '<') return part;
+      return OA.bidi(part.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>'));
+    }).join('');
+  };
+  OA.bidi = function (html) {
+    return html.replace(/([A-Za-z_][\w.]*\(\)(?:\.[\w]+(?:\(\))?)*)/g, '<bdi dir="ltr">$1</bdi>');
   };
 
   OA.store = {
@@ -155,7 +162,7 @@
         ch.lessons.forEach(function (id) {
           var l = C.lessons[id];
           if (!l) return;
-          html += '<a href="#/lesson/' + id + '" class="' + (route === '#/lesson/' + id ? 'active ' : '') + (done[id] ? 'done' : '') + '">' + (done[id] ? '✓ ' : '') + OA.esc(l.title) + '</a>';
+          html += '<a href="#/lesson/' + id + '" class="' + (route === '#/lesson/' + id ? 'active ' : '') + (done[id] ? 'done' : '') + '">' + (done[id] ? '✓ ' : '') + OA.bidi(OA.esc(l.title)) + '</a>';
         });
         html += '</div>';
       }

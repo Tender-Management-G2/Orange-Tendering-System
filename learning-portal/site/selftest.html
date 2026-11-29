@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Portal self-test</title>
+<style>body{font-family:Consolas,monospace;font-size:13px;background:#fff;color:#111;margin:16px} .bad{color:#b00} .ok{color:#070} iframe{width:1400px;height:900px;border:1px solid #ccc}</style></head>
+<body>
+<h1>Orange Auth Academy — self-test</h1>
+<p>Opens every page of the portal in the frame below, clicks the interactive controls, and reports JavaScript errors and empty pages.</p>
+<pre id="out">running…</pre>
+<iframe id="f" src="index.html#/home"></iframe>
+<script>
+(async function () {
+  var out = document.getElementById('out');
+  var frame = document.getElementById('f');
+  var lines = [], errors = 0;
+  function log(cls, t) { lines.push('<span class="' + cls + '">' + t.replace(/</g, '&lt;') + '</span>'); out.innerHTML = lines.join('\n'); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  await new Promise(function (r) { if (frame.contentWindow.OA_CONTENT) r(); else frame.onload = r; });
+  var w = frame.contentWindow;
+  var jsErrors = [];
+  w.addEventListener('error', function (e) { jsErrors.push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno); });
+  w.alert = function () {}; w.confirm = function () { return false; };
+  var C = w.OA_CONTENT;
+  // Every script must have loaded (a syntax error happens before the error listener above exists).
+  ['mountSimulator', 'widgets', 'renderFnDoc', 'codeViewer', 'callGraph'].forEach(function (k) { if (!w.OA || !w.OA[k]) { errors++; log('bad', 'FAIL script not loaded: OA.' + k); } });
+  ['sim', 'arch', 'db', 'builtin', 'syntax', 'viva', 'security', 'lesson', 'fn', 'file'].forEach(function (k) { if (!w.OA.pages[k]) { errors++; log('bad', 'FAIL page not registered: ' + k); } });
+  var routes = ['home', 'sim', 'arch', 'arch/bio.enrollFace', 'db', 'builtin', 'builtin/SaveChangesAsync', 'syntax', 'syntax/await', 'viva', 'viva/3', 'security', 'functions', 'acceptance', 'sources'];
+  C.chapters.forEach(function (ch) { ch.lessons.forEach(function (id) { routes.push('lesson/' + id); }); });
+  Object.keys(w.SOURCES.fns).forEach(function (id) { routes.push('fn/' + encodeURIComponent(id)); });
+  routes.push('file/' + encodeURIComponent('Orange-Tendering-System/Services/Biometric/FaceService.cs') + '/222');
+  for (var i = 0; i < routes.length; i++) {
+    var before = jsErrors.length;
+    w.location.hash = '#/' + routes[i];
+    await wait(routes[i].indexOf('fn/') === 0 ? 15 : 60);
+    var content = w.document.getElementById('content');
+    var text = content.textContent;
+    var bad = text.indexOf('تعذّر عرض هذه الصفحة') >= 0 || text.trim().length < 80 || content.querySelector('.callout.limit .ic') && /غير موجود|not in|Unknown/.test(text);
+    // Exercise interactive controls on lesson and tool pages (not destructive: everything is local).
+    if (/^(lesson|sim|arch|db|builtin$)/.test(routes[i])) {
+      var buttons = Array.prototype.slice.call(content.querySelectorAll('.widget button, .card.quiz .opts button, .stepper-ctl button, .sim-ctl button, .cv-stages button, .note-nav button')).slice(0, 60);
+      buttons.forEach(function (b) { try { b.click(); } catch (e) { jsErrors.push('click: ' + e.message); } });
+      content.querySelectorAll('.cv-line.noted').forEach(function (r, k) { if (k < 3) r.click(); });
+      var calls = content.querySelectorAll('.call-custom');
+      if (calls[0]) { calls[0].click(); await wait(20); w.OA.closeDrawer(); }
+      var bi = content.querySelector('.call-builtin');
+      if (bi) { bi.click(); w.OA.closePop(); }
+      await wait(250);
+    }
+    var newErr = jsErrors.slice(before);
+    if (bad || newErr.length) { errors++; log('bad', 'FAIL ' + routes[i] + (bad ? ' (page error or empty)' : '') + (newErr.length ? ' JS: ' + newErr.join(' | ') : '')); }
+  }
+  // Horizontal overflow check at desktop width.
+  w.location.hash = '#/lesson/c5-capture'; await wait(300);
+  var overflow = w.document.documentElement.scrollWidth - w.document.documentElement.clientWidth;
+  log(overflow > 2 ? 'bad' : 'ok', 'horizontal overflow on c5-capture: ' + overflow + 'px');
+  if (overflow > 2) errors++;
+  log(errors ? 'bad' : 'ok', (errors ? 'FAILED ' : 'PASSED ') + routes.length + ' routes, ' + errors + ' problem(s), ' + jsErrors.length + ' JS error(s) total');
+  document.title = errors ? 'SELFTEST FAILED' : 'SELFTEST PASSED';
+  document.body.setAttribute('data-done', '1');
+})();
+</script>
+</body>
+</html>

@@ -17,12 +17,16 @@ public class DateRange
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
 
+    // SHARED — "no date limit" (From and To both empty). Default period of a new ProcurementSnapshot.
+    // Returns a new object each time, so callers cannot change a shared instance.
     public static DateRange All
     {
         get { return new DateRange(); }
     }
 
-    // Reads the page's "yyyy-MM-dd" date inputs.
+    // DATE FILTER (every tab, export and the what-if) — called first by IntelligenceService.LoadSnapshotAsync.
+    // Reads the page's "yyyy-MM-dd" date inputs. An empty or invalid date becomes "no limit" on that side,
+    // and when From is after To the two dates are swapped.
     public static DateRange Parse(string? from, string? to)
     {
         DateRange range = new DateRange();
@@ -37,6 +41,8 @@ public class DateRange
         return range;
     }
 
+    // DATE FILTER helper of Parse: reads one exact "yyyy-MM-dd" text as a UTC date (time 00:00).
+    // Returns null for empty or invalid text.
     private static DateTime? ParseDate(string? value)
     {
         System.Globalization.DateTimeStyles styles = System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal;
@@ -47,6 +53,8 @@ public class DateRange
         return null;
     }
 
+    // DATE FILTER — used by LoadFromDatabaseAsync to keep the bidding cycles of the period
+    // (it tests each cycle's ReferenceDate). An empty side means no limit on that side.
     // The "To" day is included completely (until midnight).
     public bool Contains(DateTime value)
     {
@@ -55,6 +63,9 @@ public class DateRange
         return afterStart && beforeEnd;
     }
 
+    // CONTEXT BAR — the period text shown on every tab (copied by IntelligenceService.BuildContext).
+    // "All recorded history" when there is no limit, otherwise "yyyy-MM-dd to yyyy-MM-dd"
+    // (an open side is left empty).
     public string Label
     {
         get
@@ -72,6 +83,7 @@ public class DateRange
 public record DataScope(string Key, string Label, HashSet<int>? TenderIds)
 {
     public static DataScope Market { get; } = new DataScope("market", "Whole market", null);
+    // DATA SCOPE — true for the whole-market scope (no tender list). Shown as IsWholeMarket in the context bar.
     public bool IsMarket => TenderIds == null;
 }
 
@@ -81,9 +93,11 @@ public record TenderRecord(int Id, string Title, TenderStatus Status, string Cur
     DateTime CreatedAt, int? AwardedBidId, DateTime? AwardedAt);
 public record RoundRecord(int Id, int TenderId, int RoundNumber, TenderRoundStatus Status, DateTime? Deadline, DateTime? ClosedAt, DateTime CreatedAt, bool Unsealed)
 {
-    // When the cycle's offers became visible to the organisation.
+    // When the cycle's offers became visible to the organisation: closed date, else deadline, else creation date.
+    // Used for offer visibility dates, the participation trend months and supplier activity dates.
     public DateTime AvailableAt => ClosedAt ?? Deadline ?? CreatedAt;
-    // The date used by the period filter.
+    // The date used by the period filter: deadline, else closed date, else creation date.
+    // Also orders the cycles of Supplier Participation by Bidding Cycle and dates the price positions.
     public DateTime ReferenceDate => Deadline ?? ClosedAt ?? CreatedAt;
 }
 public record InvitationRecord(int Id, int RoundId, int TenderId, int SupplierId, InvitationStatus Status, DateTime InvitedAt);
@@ -112,28 +126,36 @@ public class ProcurementSnapshot
     // When the award decision reached the suppliers, per tender.
     public Dictionary<int, DateTime> WinnerNotifiedAt { get; set; } = new Dictionary<int, DateTime>();
 
+    // SHARED LOOKUP — the supplier with this id, or null when it is not in the user's snapshot.
+    // A null result is how IntelligenceService and the calculators detect "outside the authorized scope".
     public SupplierRecord? Supplier(int id)
     {
         return Suppliers.FirstOrDefault(s => s.Id == id);
     }
 
+    // SHARED LOOKUP — the tender with this id, or null when it is not in the snapshot
+    // (outside the scope or without a bidding cycle in the period).
     public TenderRecord? Tender(int id)
     {
         return Tenders.FirstOrDefault(t => t.Id == id);
     }
 
+    // SHARED LOOKUP — the bidding cycle with this id, or null when it is not in the snapshot.
     public RoundRecord? Round(int id)
     {
         return Rounds.FirstOrDefault(r => r.Id == id);
     }
 
+    // SHARED LOOKUP — the supplier's registered name (still with any demo prefix; callers apply CleanName),
+    // or "Supplier #id" when the supplier is not in the snapshot.
     public string SupplierName(int id)
     {
         SupplierRecord? supplier = Supplier(id);
         return supplier != null ? supplier.Name : "Supplier #" + id;
     }
 
-    // The cycles whose offers may be analysed.
+    // SHARED — the cycles whose offers may be analysed (Unsealed = true, see IntelligenceService.IsUnsealed).
+    // Used by the Tenders and Suppliers calculations that work per closed cycle.
     public IEnumerable<RoundRecord> AnalyzedRounds
     {
         get { return Rounds.Where(r => r.Unsealed); }
@@ -321,14 +343,6 @@ public class LandscapeSeries
     public List<SupplierRow> Points { get; set; } = new List<SupplierRow>();
 }
 
-public class PositionSeries
-{
-    public int SupplierId { get; set; }
-    public string Name { get; set; } = "";
-    public int SupplierColor { get; set; } = -1;
-    public List<PricePosition> Points { get; set; } = new List<PricePosition>();
-}
-
 // Suppliers connected through shared closed bidding cycles (directly or through each other).
 public class CompetitionGroup
 {
@@ -360,21 +374,12 @@ public class SuppliersData
     // Supplier table
     public List<SupplierRow> Suppliers { get; set; } = new List<SupplierRow>();
 
-    // Chart 1: participation vs win (or response) rate
+    // Chart: participation vs win (or response) rate
     public bool UseWinRate { get; set; }
     public int NotPlotted { get; set; }
     public decimal MaxAwardedValue { get; set; }
     public List<LandscapeSeries> Landscape { get; set; } = new List<LandscapeSeries>();
     public string LeaderName { get; set; } = "";
-
-    // Chart 2: price position over time
-    public List<PositionSeries> Positions { get; set; } = new List<PositionSeries>();
-    public List<PricePosition> PositionRows { get; set; } = new List<PricePosition>();
-    public double? AverageRelative { get; set; }
-    public double? RelativeSpread { get; set; }
-    public string LowestAverageName { get; set; } = "";
-    public double? LowestAverage { get; set; }
-    public int ShownOffers { get; set; }
 
     // Market relationships
     public int CompetitionMinimum { get; set; }
@@ -663,6 +668,8 @@ public class ExportFile
 // A request the export cannot fulfil (unknown report, tender outside the user's scope). Its message is shown to the user.
 public class IntelligenceExportException : Exception
 {
+    // CONSTRUCTOR — EXPORT errors. Thrown by IntelligenceExportService with a user-readable message;
+    // IntelligenceController.Export returns that message as a 400 JSON error.
     public IntelligenceExportException(string message) : base(message)
     {
     }

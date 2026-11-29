@@ -24,11 +24,77 @@ if (chat) {
         }
     }
 
-    function showMessage(sender, text) {
+    const internalLink = /^\/[A-Za-z0-9][A-Za-z0-9/_-]*$/;
+
+    // Text only (never innerHTML): **bold** becomes <strong>, a line holding a
+    // site path such as /Workflow/Details/5 becomes a link.
+    function addText(line, text) {
+        String(text).split(/(\*\*[^*]+\*\*)/).forEach(part => {
+            if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+                const strong = document.createElement("strong");
+                strong.textContent = part.slice(2, -2);
+                line.appendChild(strong);
+            } else if (internalLink.test(part.trim())) {
+                const link = document.createElement("a");
+                link.href = part.trim();
+                link.textContent = part.trim();
+                line.appendChild(link);
+            } else {
+                line.appendChild(document.createTextNode(part));
+            }
+        });
+    }
+
+    function showMessage(sender, text, extras = {}) {
         const line = document.createElement("p");
-        line.textContent = `${sender}: ${text}`;
+        line.style.whiteSpace = "pre-line";
+        addText(line, `${sender}: ${text}`);
+
+        // Report files the server saved: show a download link.
+        const file = extras.file;
+        if (file && typeof file.downloadUrl === "string" && file.downloadUrl.startsWith("/AiChat/Download/")) {
+            const link = document.createElement("a");
+            link.href = file.downloadUrl;
+            link.setAttribute("download", file.fileName || "");
+            link.textContent = `⬇ تنزيل / Download ${file.fileName || ""}`;
+            line.appendChild(document.createElement("br"));
+            line.appendChild(link);
+        }
+
+        // Actions that need the user's confirmation (approve, sign, ...).
+        if (extras.pendingAction) {
+            const bar = document.createElement("div");
+            [["تأكيد / Confirm", "confirm"], ["إلغاء / Cancel", "cancel"]].forEach(([label, answer]) => {
+                const choice = document.createElement("button");
+                choice.type = "button";
+                choice.textContent = label;
+                choice.addEventListener("click", () => {
+                    bar.remove();
+                    send(answer, extras.pendingAction);
+                });
+                bar.appendChild(choice);
+            });
+            line.appendChild(bar);
+        }
+
         messages.appendChild(line);
         messages.scrollTop = messages.scrollHeight;
+    }
+
+    function readPayload(payload) {
+        if (!payload) {
+            return {};
+        }
+
+        try {
+            const data = JSON.parse(payload);
+            return {
+                file: data.file,
+                pendingAction: data.state === "Confirming" ? data.actionId : null
+            };
+        } catch {
+            return {};
+        }
     }
 
     window.OrangeAI = Object.freeze({ open: () => showChat(true) });
@@ -42,10 +108,12 @@ if (chat) {
         button.focus();
     });
 
-    form.addEventListener("submit", async (event) => {
+    form.addEventListener("submit", (event) => {
         event.preventDefault();
+        send(input.value.trim());
+    });
 
-        const message = input.value.trim();
+    async function send(message, actionId = null) {
         if (!message || sendButton.disabled) {
             return;
         }
@@ -64,7 +132,8 @@ if (chat) {
                 body: JSON.stringify({
                     conversationId,
                     message,
-                    page: chat.dataset.page
+                    page: chat.dataset.page,
+                    actionId
                 })
             });
 
@@ -78,7 +147,13 @@ if (chat) {
                 throw new Error(reply.error || "تعذّر إرسال الرسالة.");
             }
 
-            showMessage("Orange AI", reply.reply);
+            showMessage("Orange AI", reply.reply, readPayload(reply.payload));
+
+            // "Take me to ..." answers carry a site path to open.
+            const url = reply.navigate;
+            if (typeof url === "string" && internalLink.test(url.split(/[?#]/)[0])) {
+                setTimeout(() => location.assign(url), 1200);
+            }
         } catch (error) {
             showMessage("خطأ", error.message);
             input.value = message;
@@ -86,6 +161,6 @@ if (chat) {
             sendButton.disabled = false;
             input.focus();
         }
-    });
+    }
 }
 })();

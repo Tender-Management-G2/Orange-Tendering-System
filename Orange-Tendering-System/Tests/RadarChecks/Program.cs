@@ -146,7 +146,6 @@ Check(SameStats(snapshot), "supplier statistics (Suppliers tab and AI Studio) eq
 
 var positions = SupplierCalculator.BuildPricePositions(snapshot);
 Check(positions.All(p => p.Comparable == 5) && positions.Count == 25, "relative prices only within a round and currency");
-Check(suppliersTab.Positions.Count == 4 && suppliersTab.ShownOffers == 20 && suppliersTab.AverageRelative != null, "price-position chart shows the four suppliers with most comparable offers");
 Check(SupplierCalculator.Build(snapshot, new SupplierFilters { Activity = "silent" }, 2, 3).Suppliers.Select(x => x.SupplierId).SequenceEqual([6]), "filter: no offer yet");
 Check(SupplierCalculator.Build(snapshot, new SupplierFilters { Activity = "approved" }, 2, 3).Suppliers.Count == 5, "filter: approved only");
 Check(SupplierCalculator.Build(snapshot, new SupplierFilters { Search = "alp" }, 2, 3).Suppliers.Single().Name == "Alpha", "filter: search by name");

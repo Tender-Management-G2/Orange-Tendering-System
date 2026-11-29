@@ -18,6 +18,9 @@ public class IntelligenceExportService
     private readonly ApplicationDbContext db;
     private readonly ReportExport writer;
 
+    // CONSTRUCTOR — dependency injection (registered as scoped in Program.cs).
+    // IntelligenceService supplies the authorized snapshot, ApplicationDbContext the extra workflow records of the
+    // lifecycle report, and ReportExport (the system's shared writer) turns the report into Excel, Word or PDF bytes.
     public IntelligenceExportService(IntelligenceService intelligence, ApplicationDbContext db, ReportExport writer)
     {
         this.intelligence = intelligence;
@@ -25,6 +28,11 @@ public class IntelligenceExportService
         this.writer = writer;
     }
 
+    // TENDERS TAB — export buttons (POST /Intelligence/Export via IntelligenceController.Export).
+    // 1. Accepts only format xlsx / pdf / docx and report type tender_lifecycle / tender_offers / tender_summary.
+    // 2. Loads a fresh authorized snapshot (never cached) and checks the tender, and the cycle if given, are in it.
+    // 3-4. Builds the report title, description and KPIs, then adds the lifecycle and/or offers tables.
+    // 5. Writes the file with ReportExport and gives it a unique name. Problems throw IntelligenceExportException.
     public async Task<ExportFile> BuildAsync(ExportRequest request, CancellationToken ct)
     {
         // ---- 1. Check the request ----
@@ -129,7 +137,10 @@ public class IntelligenceExportService
         return file;
     }
 
+    // EXPORT — "Recorded tender lifecycle" table (tender_lifecycle and tender_summary reports).
     // One row per recorded workflow event: cycles, offers, committee cycles, reports, final decision, award.
+    // Loads CommitteeRounds, TenderReports and FinalDecisionNotices from the database (read-only); cycles and
+    // offers come from the snapshot, and offers of sealed cycles are never listed. Adds the "Lifecycle duration" KPI.
     private async Task AddLifecycleTableAsync(ReportModel model, TenderDetails tender, ProcurementSnapshot snapshot, CancellationToken ct)
     {
         List<int> roundIds = new List<int>();
@@ -223,6 +234,9 @@ public class IntelligenceExportService
         model.Kpis.Add(new ReportKpi("Lifecycle duration", duration));
     }
 
+    // EXPORT — helper of AddLifecycleTableAsync: adds one lifecycle row.
+    // A missing time is written as "Not recorded" with no day count (never estimated); otherwise the UTC time
+    // and the days since tender creation. The source column name is made readable by ReadableSource.
     private static void AddEvent(List<string[]> rows, TenderDetails tender, string stage, string eventName, string status, DateTime? at, string source, int? roundId)
     {
         string recordedAt = "Not recorded";
@@ -236,6 +250,7 @@ public class IntelligenceExportService
         rows.Add(new string[] { stage, cycle, eventName, status, recordedAt, days, ReadableSource(source) });
     }
 
+    // EXPORT — text helper of AddEvent (the "Recorded in" column).
     // "TenderRounds.ClosedAt" -> "Tender rounds · closed at": readable, still traceable to the database column.
     private static string ReadableSource(string field)
     {
@@ -253,7 +268,10 @@ public class IntelligenceExportService
         return char.ToUpperInvariant(text[0]) + text.Substring(1);
     }
 
+    // EXPORT — "Effective submitted offers" table (tender_offers and tender_summary reports).
     // The offers of one closed cycle (roundId), or of every closed cycle of the tender (roundId = null).
+    // Uses the rows already built by TenderCalculator (group, relative-to-median, note, award); sealed cycles are skipped.
+    // Throws IntelligenceExportException when the chosen cycle has no accessible closed offers.
     private static void AddOffersTable(ReportModel model, TenderDetails tender, int? roundId)
     {
         List<string[]> rows = new List<string[]>();

@@ -14,7 +14,12 @@ public static class SupplierCalculator
     // 1. Statistics of every supplier
     // ==================================================================
 
-    // One SupplierRow per supplier in scope. Used by the Suppliers tab and by AI Studio.
+    // SHARED SUPPLIER STATISTICS — one SupplierRow per supplier in scope.
+    // Used by the Suppliers tab (KPIs, directory, charts, details panel, what-if), AI Studio facts,
+    // OverviewCalculator (silent suppliers) and TenderCalculator (supplier colours of Official awards).
+    // Per supplier: closed-cycle invitations, offers, tenders, compliance, first/last activity, response rate,
+    // wins, win rate, awarded value per currency, relative price and supplier documents.
+    // Only unsealed (closed) cycles count. Processes an existing snapshot; no database access.
     public static List<SupplierRow> BuildStats(ProcurementSnapshot snapshot)
     {
         // Closed (unsealed) bidding cycles: only these count as invitations and offers.
@@ -160,7 +165,10 @@ public static class SupplierCalculator
         return rows;
     }
 
+    // SHARED PRICE POSITIONS — used by BuildStats (each supplier's RelativePrice) and BuildDetails (Pricing list).
     // Each offer compared with the median offer of the same bidding cycle and the same currency.
+    // Only offers with a positive total count, and a group needs at least two of them (and a median above 0).
+    // Relative = offer / median - 1, rounded to 4 decimals.
     // Example: offers 900, 1000, 1100 JOD -> median 1000 -> positions -10%, 0%, +10%.
     public static List<PricePosition> BuildPricePositions(ProcurementSnapshot snapshot)
     {
@@ -226,6 +234,13 @@ public static class SupplierCalculator
     // 2. The whole Suppliers tab (filters, KPIs, charts, table, relationships)
     // ==================================================================
 
+    // SUPPLIERS TAB — the whole tab response (from IntelligenceService.GetSuppliersAsync).
+    // Processes an existing snapshot (no database access): builds every supplier's statistics, cleans and applies
+    // the filters, then fills the filter choices, KPI tiles (registered, approved, participating, invitations,
+    // offers, response rate, categories), Market snapshot (top four categories + "Others", participation trend),
+    // Supplier directory (most active first), Participation and success chart, Market relationships
+    // and the two supplier lists: AllSuppliers (unfiltered; Supplier Universe dots, comparison pickers,
+    // AI Studio picker) and ScenarioSuppliers (suppliers with offers, for the what-if).
     public static SuppliersData Build(ProcurementSnapshot snapshot, SupplierFilters filters, int competitionMinimum, int minimumOffers)
     {
         SuppliersData data = new SuppliersData();
@@ -339,7 +354,6 @@ public static class SupplierCalculator
         data.Suppliers = rows.OrderByDescending(row => row.Participations).ThenBy(row => row.Name, StringComparer.CurrentCulture).ToList();
 
         BuildLandscape(data, snapshot, rows);
-        BuildPositionsChart(data, snapshot, shownIds);
         BuildRelationships(data, snapshot, rows, shownIds);
 
         // ---- Drop-down lists ----
@@ -357,7 +371,10 @@ public static class SupplierCalculator
         return data;
     }
 
+    // SUPPLIERS TAB — filter bar: validates the filters received from the browser.
     // Unknown filter values (for example a department that is no longer in the period) are ignored.
+    // Department and category must be in the available lists; activity must be active, silent or approved
+    // (anything else keeps the default "all"); the search text is trimmed.
     private static SupplierFilters CleanFilters(SupplierFilters filters, List<string> departments, List<string> categories)
     {
         SupplierFilters clean = new SupplierFilters();
@@ -371,6 +388,9 @@ public static class SupplierCalculator
         return clean;
     }
 
+    // SUPPLIERS TAB — filter bar: keeps the supplier rows that pass every cleaned filter.
+    // Category = exact category; activity: active = 1+ offers, silent = no offers, approved = Approved status;
+    // department = submitted an offer to a tender of that department; search = name or category contains the text.
     private static List<SupplierRow> ApplyFilters(ProcurementSnapshot snapshot, List<SupplierRow> allRows, SupplierFilters filters)
     {
         // Department filter = suppliers that submitted an offer to a tender of that department.
@@ -424,7 +444,8 @@ public static class SupplierCalculator
         return result;
     }
 
-    // Departments of the tenders that have a closed bidding cycle in the period.
+    // SUPPLIERS TAB — choices of the Department filter.
+    // Departments of the tenders that have a closed bidding cycle in the period, sorted, without duplicates.
     private static List<string> FindDepartments(ProcurementSnapshot snapshot)
     {
         List<string> departments = new List<string>();
@@ -440,7 +461,9 @@ public static class SupplierCalculator
         return departments;
     }
 
+    // SUPPLIERS TAB — Market snapshot: participation-over-time trend.
     // Distinct suppliers that submitted an offer, per month in which the cycle closed (empty months included).
+    // Counts only the suppliers that pass the current filters (shownIds).
     private static List<MonthCount> BuildParticipationTrend(ProcurementSnapshot snapshot, HashSet<int> shownIds)
     {
         Dictionary<string, HashSet<int>> suppliersByMonth = new Dictionary<string, HashSet<int>>();
@@ -484,8 +507,11 @@ public static class SupplierCalculator
         return trend;
     }
 
+    // SUPPLIERS TAB — "Participation and success" chart (Supplier Performance Analytics).
     // Chart "Participation vs win rate": one dot per supplier with an offer, one colour (series) per category.
-    // Win rate needs official awards; without awards the chart uses the response rate instead.
+    // X = bidding cycles with an offer; Y = win rate, or response rate when there are no official awards.
+    // Also counts suppliers not plotted, finds the maximum awarded value (bubble sizing, minimum 1)
+    // and the "most rounds with an offer" leader for the takeaway text.
     private static void BuildLandscape(SuppliersData data, ProcurementSnapshot snapshot, List<SupplierRow> rows)
     {
         List<SupplierRow> active = new List<SupplierRow>();
@@ -552,86 +578,11 @@ public static class SupplierCalculator
         data.LeaderName = leader == null ? "" : leader.Name;
     }
 
-    // Chart "Price position over time": the four suppliers with the most comparable offers.
-    private static void BuildPositionsChart(SuppliersData data, ProcurementSnapshot snapshot, HashSet<int> shownIds)
-    {
-        List<PricePosition> positions = new List<PricePosition>();
-        foreach (PricePosition position in BuildPricePositions(snapshot))
-        {
-            if (shownIds.Contains(position.SupplierId))
-            {
-                positions.Add(position);
-            }
-        }
-        data.PositionRows = positions;
-
-        Dictionary<int, int> countBySupplier = new Dictionary<int, int>();
-        List<int> supplierOrder = new List<int>();
-        foreach (PricePosition position in positions)
-        {
-            if (!countBySupplier.ContainsKey(position.SupplierId))
-            {
-                countBySupplier[position.SupplierId] = 0;
-                supplierOrder.Add(position.SupplierId);
-            }
-            countBySupplier[position.SupplierId]++;
-        }
-        List<int> shownSuppliers = supplierOrder.OrderByDescending(id => countBySupplier[id]).Take(4).ToList();
-
-        Dictionary<int, SupplierRow> rowsById = new Dictionary<int, SupplierRow>();
-        foreach (SupplierRow row in data.Suppliers)
-        {
-            rowsById[row.SupplierId] = row;
-        }
-
-        double relativeSum = 0;
-        double? lowest = null;
-        double? highest = null;
-        foreach (int supplierId in shownSuppliers)
-        {
-            PositionSeries series = new PositionSeries();
-            series.SupplierId = supplierId;
-            series.Name = IntelligenceService.CleanName(snapshot.SupplierName(supplierId));
-            series.SupplierColor = rowsById.ContainsKey(supplierId) ? rowsById[supplierId].SupplierColor : -1;
-            double supplierSum = 0;
-            foreach (PricePosition position in positions)
-            {
-                if (position.SupplierId != supplierId)
-                {
-                    continue;
-                }
-                series.Points.Add(position);
-                supplierSum += position.Relative;
-                relativeSum += position.Relative;
-                data.ShownOffers++;
-                if (lowest == null || position.Relative < lowest)
-                {
-                    lowest = position.Relative;
-                }
-                if (highest == null || position.Relative > highest)
-                {
-                    highest = position.Relative;
-                }
-            }
-            series.Points = series.Points.OrderBy(point => point.Date).ToList();
-            data.Positions.Add(series);
-
-            // The supplier with the lowest average position ("cheapest on average").
-            double supplierAverage = supplierSum / series.Points.Count;
-            if (data.LowestAverage == null || supplierAverage < data.LowestAverage)
-            {
-                data.LowestAverage = supplierAverage;
-                data.LowestAverageName = series.Name;
-            }
-        }
-        if (data.ShownOffers > 0)
-        {
-            data.AverageRelative = relativeSum / data.ShownOffers;
-            data.RelativeSpread = highest - lowest;
-        }
-    }
-
+    // SUPPLIERS TAB — Market relationships and Competition groups.
     // Market relationships: supplier pairs that met in closed bidding cycles, and the groups they form.
+    // Pairs: both suppliers must pass the filters; most shared cycles first, top 25 kept (PairCount = all).
+    // Groups: suppliers connected by pairs with at least CompetitionMinimum (2) shared cycles, found by
+    // breadth-first search; a supplier with no such link is counted as unconnected.
     private static void BuildRelationships(SuppliersData data, ProcurementSnapshot snapshot, List<SupplierRow> rows, HashSet<int> shownIds)
     {
         Dictionary<string, List<int>> sharedRounds = IntelligenceService.FindSharedRounds(snapshot);
@@ -707,6 +658,11 @@ public static class SupplierCalculator
     // 3. Supplier details panel
     // ==================================================================
 
+    // SUPPLIERS TAB — supplier details panel (from IntelligenceService.GetSupplierDetailsAsync).
+    // Returns null when the supplier is not in the snapshot (outside the user's scope).
+    // Otherwise: the supplier's statistics row, the closed cycles where it submitted an offer (newest first,
+    // with offer count and whether it won the official award), its comparable price positions (oldest first)
+    // and its competitors ordered by shared cycles. Processes an existing snapshot; no database access.
     public static SupplierDetails? BuildDetails(ProcurementSnapshot snapshot, int supplierId)
     {
         if (snapshot.Supplier(supplierId) == null)
@@ -801,8 +757,10 @@ public static class SupplierCalculator
     public const string BusinessZone = "Asia/Amman";
     private static readonly TimeZoneInfo Amman = TimeZoneInfo.FindSystemTimeZoneById(BusinessZone);
 
+    // SUPPLIERS TAB — Supplier Offer Comparison (from IntelligenceService.CompareSuppliersAsync).
     // One row per tender in which BOTH suppliers submitted an offer in the same closed cycle.
-    // When a tender has several such cycles, the latest comparable one is used.
+    // When a tender has several such cycles, a cycle with comparable prices is preferred, then the latest one.
+    // Returns an empty list for the same supplier twice or an unknown supplier; rows sorted by tender title.
     public static List<OfferComparison> CompareOffers(ProcurementSnapshot snapshot, int supplierA, int supplierB)
     {
         List<OfferComparison> result = new List<OfferComparison>();
@@ -853,6 +811,10 @@ public static class SupplierCalculator
         return result.OrderBy(row => row.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(row => row.TenderId).ToList();
     }
 
+    // SUPPLIERS TAB — Supplier Offer Comparison: builds one comparison row for two offers in the same cycle.
+    // Describes both offers, shows the deadline in Amman time, and compares prices only when FindPriceIssue
+    // finds no problem: difference, difference / higher offer, and which offer is lower.
+    // Timing: how many seconds apart the two submissions were and which supplier submitted first.
     private static OfferComparison CompareTwoOffers(ProcurementSnapshot snapshot, RoundRecord round, TenderRecord tender, BidRecord a, BidRecord b)
     {
         OfferComparison row = new OfferComparison();
@@ -897,6 +859,9 @@ public static class SupplierCalculator
         return row;
     }
 
+    // SUPPLIERS TAB — Supplier Offer Comparison: one side (A or B) of a comparison row.
+    // Supplier name, normalized currency, recorded total, submission time in Amman time with its exact
+    // recorded clock time, and seconds between submission and the cycle deadline.
     private static ComparedOffer DescribeOffer(ProcurementSnapshot snapshot, RoundRecord round, BidRecord bid)
     {
         ComparedOffer offer = new ComparedOffer();
@@ -913,7 +878,10 @@ public static class SupplierCalculator
         return offer;
     }
 
-    // Returns null when the two offers can be compared, otherwise the reason they cannot.
+    // SUPPLIERS TAB — Supplier Offer Comparison: may the two prices be compared?
+    // Returns null when the two offers can be compared, otherwise the reason they cannot, checked in order:
+    // missing_currency, different_currency, missing_price (no lines or total <= 0), different_structure
+    // (invalid line or different StructureKey), different_specifications (offered specifications or deviations).
     private static string? FindPriceIssue(BidRecord a, BidRecord b)
     {
         string? currencyA = NormalizeCurrency(a.Currency);
@@ -941,6 +909,8 @@ public static class SupplierCalculator
         return null;
     }
 
+    // SUPPLIERS TAB — helper of FindPriceIssue.
+    // True when any offer line has a quantity <= 0, a negative unit price or an empty unit.
     private static bool HasInvalidLine(BidRecord bid)
     {
         foreach (BidLineRecord line in bid.Lines)
@@ -953,6 +923,7 @@ public static class SupplierCalculator
         return false;
     }
 
+    // SUPPLIERS TAB — helper of FindPriceIssue (the different_specifications check).
     // All offered specifications of the bid, item by item, as one normalized text.
     private static string Specifications(BidRecord bid)
     {
@@ -964,6 +935,8 @@ public static class SupplierCalculator
         return string.Join("\n", parts);
     }
 
+    // SUPPLIERS TAB — text helper of the offer comparison (specifications and deviations).
+    // Collapses extra spaces and upper-cases the text, so spacing and case do not count as differences.
     // "  red   steel " -> "RED STEEL"
     private static string NormalizeText(string? value)
     {
@@ -971,6 +944,8 @@ public static class SupplierCalculator
         return string.Join(' ', words).ToUpperInvariant();
     }
 
+    // SUPPLIERS TAB — currency helper of the offer comparison.
+    // Trimmed, upper-case currency code ("jod " -> "JOD"); null when no currency was recorded.
     private static string? NormalizeCurrency(string? currency)
     {
         if (string.IsNullOrWhiteSpace(currency))
@@ -980,6 +955,7 @@ public static class SupplierCalculator
         return currency.Trim().ToUpperInvariant();
     }
 
+    // SUPPLIERS TAB — timing helper of the offer comparison (seconds apart, seconds before deadline).
     // Exact seconds (with fractions) from one recorded time to another; null when either is missing.
     private static decimal? SecondsBetween(DateTime? from, DateTime? to)
     {
@@ -991,7 +967,9 @@ public static class SupplierCalculator
         return ticks / (decimal)TimeSpan.TicksPerSecond;
     }
 
-    // Database times are UTC; the comparison shows them in Amman time.
+    // SUPPLIERS TAB — time display helper of the offer comparison (deadline and submission times).
+    // Database times are UTC; the comparison shows them in Amman time (BusinessZone "Asia/Amman").
+    // Returns null when no time was recorded.
     private static DateTimeOffset? ToAmmanTime(DateTime? utc)
     {
         if (utc == null)
@@ -1006,6 +984,12 @@ public static class SupplierCalculator
     // 5. What-if scenario: replay recorded history without some suppliers
     // ==================================================================
 
+    // SUPPLIERS TAB — "What-if: market dependency" (from IntelligenceService.SimulateAsync).
+    // Replays the closed cycles of the snapshot without the excluded suppliers. Nothing is saved or changed.
+    // Per cycle: bidders before / after, whether it drops below minimumOffers, loses all bidders or loses
+    // its awarded supplier. Totals: affected cycles, cycles below the minimum before / after, cycles with no
+    // bidders, share of offers removed, HHI before / after, award value exposed per currency, and up to
+    // eight approved alternative suppliers from the same categories (most active first).
     public static SimulationResult Simulate(ProcurementSnapshot snapshot, List<int> excludedIds, int minimumOffers)
     {
         HashSet<int> excluded = new HashSet<int>(excludedIds);
@@ -1146,7 +1130,8 @@ public static class SupplierCalculator
         return result;
     }
 
-    // Herfindahl-Hirschman Index of the offers: sum of (each supplier's share of offers)².
+    // SUPPLIERS TAB — helper of Simulate (market concentration before and after the exclusion).
+    // Herfindahl-Hirschman Index of the offers: sum of (each supplier's share of offers)². null when there are no offers.
     // Example: 4 offers, supplier A has 2 and B and C have 1 -> 0.5² + 0.25² + 0.25² = 0.375. 1.0 = one supplier only.
     private static double? ConcentrationIndex(List<BidRecord> bids)
     {
@@ -1176,7 +1161,9 @@ public static class SupplierCalculator
     // Colours: the browser turns these numbers into CSS colour variables.
     // ==================================================================
 
+    // SHARED COLOURS — used by BuildStats and Build (category chips, Market snapshot, chart series).
     // Category colour = position of the category in the alphabetical list (0..7, repeating). -1 = grey.
+    // "Uncategorized" never gets a colour.
     // Example: categories "Furniture", "IT", "Medical" -> colours 0, 1, 2.
     private static Dictionary<string, int> BuildCategoryColors(ProcurementSnapshot snapshot)
     {
@@ -1198,6 +1185,7 @@ public static class SupplierCalculator
         return colors;
     }
 
+    // SHARED COLOURS — looks up a category's colour number from BuildCategoryColors; -1 (grey) when it has none.
     private static int CategoryColor(Dictionary<string, int> colors, string category)
     {
         if (colors.ContainsKey(category))
@@ -1207,7 +1195,9 @@ public static class SupplierCalculator
         return -1;
     }
 
+    // SHARED COLOURS — called at the end of BuildStats; the colours are reused by the Official awards chart.
     // Supplier colour: the eight most active suppliers get their own colour (0..7); everyone else is grey (-1).
+    // "Most active" = most cycles with an offer, ties broken by the lower supplier id.
     private static void AssignSupplierColors(List<SupplierRow> rows)
     {
         List<SupplierRow> ranked = rows
@@ -1222,6 +1212,8 @@ public static class SupplierCalculator
         }
     }
 
+    // SHARED — builds one SupplierPair (ids, cleaned names, shared cycle count).
+    // Used by BuildRelationships, BuildDetails (competitors) and TenderCalculator (most frequent competitor pairs).
     public static SupplierPair MakePair(ProcurementSnapshot snapshot, int a, int b, int sharedRounds)
     {
         SupplierPair pair = new SupplierPair();
@@ -1233,6 +1225,8 @@ public static class SupplierCalculator
         return pair;
     }
 
+    // SUPPLIERS TAB — the AllSuppliers and ScenarioSuppliers lists (pickers, Supplier Universe, what-if).
+    // Copies the few fields a drop-down needs (id, name, category, offers, category colour) from a SupplierRow.
     private static SupplierOption ToOption(SupplierRow row)
     {
         SupplierOption option = new SupplierOption();
@@ -1250,7 +1244,8 @@ public static class SupplierCalculator
 
     public const string Uncategorized = "Uncategorized";
 
-    // A supplier without a registered category is shown in the "Uncategorized" group.
+    // SHARED CATEGORY RULE — used by BuildStats and BuildCategoryColors (and Tests/RadarChecks).
+    // A supplier without a registered category is shown in the "Uncategorized" group; others are trimmed.
     public static string CategoryOf(string? category)
     {
         if (string.IsNullOrWhiteSpace(category))
@@ -1260,11 +1255,13 @@ public static class SupplierCalculator
         return category.Trim();
     }
 
+    // Helper of BuildStats: true only for SupplierStatus.Approved (the "Approved" KPI and filter).
     private static bool IsApproved(SupplierStatus status)
     {
         return status == SupplierStatus.Approved;
     }
 
+    // SHARED MONEY HELPER — used by BuildStats (awarded value) and Simulate (award exposure).
     // Adds a value to the running total of its currency (one MoneyValue per currency): currencies are never added together.
     private static void AddMoney(List<MoneyValue> totals, string currency, decimal value)
     {

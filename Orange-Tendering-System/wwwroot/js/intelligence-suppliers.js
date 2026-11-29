@@ -15,7 +15,6 @@ var suppliersRequestNumber = 0;
 var selectedSupplierId = null;
 var supplierDetails = null;
 var detailsTab = 'overview';
-var insightTab = 'positions';
 var comparison = { a: null, b: null, tenderId: null, rows: [] };
 var searchTimer = 0;
 
@@ -503,48 +502,22 @@ function detailsRelationshipsHtml(details) {
 }
 
 // ======================================================================
-// Supplier Performance Analytics (two charts + takeaways)
+// Supplier Performance Analytics (participation chart + takeaways)
 // ======================================================================
-
-function setInsightTab(tab) {
-  insightTab = tab;
-  var buttons = document.querySelectorAll('[data-insight-tab]');
-  for (var i = 0; i < buttons.length; i++) {
-    var selected = buttons[i].dataset.insightTab === tab;
-    buttons[i].setAttribute('aria-selected', selected ? 'true' : 'false');
-    buttons[i].tabIndex = selected ? 0 : -1;
-  }
-  var panels = document.querySelectorAll('[data-insight-panel]');
-  for (var j = 0; j < panels.length; j++) {
-    panels[j].hidden = panels[j].dataset.insightPanel !== tab;
-  }
-  if (suppliersData !== null) {
-    renderSupplierInsights(suppliersData);
-  }
-}
 
 function renderSupplierInsights(data) {
   var period = periodParams();
-  var shown = insightTab === 'positions' ? data.positions.length : data.suppliers.length;
-  document.getElementById('ins-suppliers').textContent = shown + tr(' in view', ' معروض');
+  document.getElementById('ins-suppliers').textContent = data.suppliers.length + tr(' in view', ' معروض');
   document.getElementById('ins-category').textContent = data.filters.category || tr('All categories', 'جميع الفئات');
   document.getElementById('ins-period').textContent = period.from || period.to ? (period.from || tr('Start', 'البداية')) + ' – ' + (period.to || tr('Today', 'اليوم')) : tr('All history', 'كل الفترات');
-  document.getElementById('ins-compare').textContent = insightTab === 'positions' ? tr('vs. bidding cycle median', 'مقابل وسيط دورة العطاء') : tr('offers ÷ invitations', 'العروض ÷ الدعوات');
 
-  var items = [];
-  if (insightTab === 'positions') {
-    items.push([data.averageRelative === null ? '—' : formatSignedPercent(data.averageRelative, 0), tr('Avg. price position (shown offers)', 'متوسط موقع السعر (العروض المعروضة)')]);
-    items.push([data.relativeSpread === null ? '—' : formatPercent(data.relativeSpread, 0), tr('Range across shown offers', 'المدى بين العروض المعروضة')]);
-    items.push([data.lowestAverageName || '—', data.lowestAverageName ? tr('Lowest average (', 'أدنى متوسط (') + formatSignedPercent(data.lowestAverage, 0) + ')' : tr('No comparable offers', 'لا توجد عروض قابلة للمقارنة')]);
-    items.push([formatInteger(data.shownOffers), tr('Comparable offers shown', 'العروض القابلة للمقارنة المعروضة')]);
-    renderPositionsChart(data);
-  } else {
-    items.push([formatInteger(data.registeredSuppliers), tr('Suppliers in focus', 'الموردون في التركيز')]);
-    items.push([formatInteger(data.participatingSuppliers), tr('Submitted an offer', 'قدموا عرضاً')]);
-    items.push([data.responseRate === null ? '—' : formatPercent(data.responseRate), tr('Offers ÷ invitations', 'العروض ÷ الدعوات')]);
-    items.push([data.leaderName || '—', tr('Most rounds with an offer', 'أكثر الجولات بعرض')]);
-    renderLandscapeChart(data);
-  }
+  var items = [
+    [formatInteger(data.registeredSuppliers), tr('Suppliers in focus', 'الموردون في التركيز')],
+    [formatInteger(data.participatingSuppliers), tr('Submitted an offer', 'قدموا عرضاً')],
+    [data.responseRate === null ? '—' : formatPercent(data.responseRate), tr('Offers ÷ invitations', 'العروض ÷ الدعوات')],
+    [data.leaderName || '—', tr('Most rounds with an offer', 'أكثر الجولات بعرض')]
+  ];
+  renderLandscapeChart(data);
   var html = '<div class="oi-takeaway-label"><strong>✦ ' + tr('Key Takeaways', 'أهم الاستنتاجات') + '</strong><small>' + tr('Calculated from the current scope', 'محسوبة من النطاق الحالي') + '</small></div>';
   for (var i = 0; i < items.length; i++) {
     html += '<div><strong>' + escapeHtml(items[i][0]) + '</strong><small>' + escapeHtml(items[i][1]) + '</small></div>';
@@ -640,103 +613,20 @@ function renderLandscapeChart(data) {
   });
 }
 
-// Line chart: each offer of the four most-priced suppliers, as % above (+) or below (-) its cycle median.
-function renderPositionsChart(data) {
-  var chart = getChart('chart-sup-positions');
-  if (!chart) {
-    return;
-  }
-  if (data.positions.length === 0) {
-    showChartMessage(chart, tr('No round had two comparable offers in the same currency, so relative prices cannot be calculated yet.', 'لا توجد جولة بعرضين قابلين للمقارنة بالعملة نفسها، لذا لا يمكن حساب الأسعار النسبية بعد.'));
-    return;
-  }
-
-  var series = [];
-  for (var i = 0; i < data.positions.length; i++) {
-    var line = data.positions[i];
-    var color = supplierColor(line.supplierColor);
-    var points = [];
-    for (var j = 0; j < line.points.length; j++) {
-      points.push({ value: [line.points[j].date, Number((line.points[j].relative * 100).toFixed(2))], position: line.points[j] });
+// The "Table" link under the chart shows the same numbers as an accessible table (and hides it on the next click).
+function landscapeTableHtml(data) {
+  var html = '<table class="rd-table"><thead><tr><th>' + tr('Supplier', 'المورد') + '</th><th>' + tr('Category', 'الفئة') + '</th><th class="num">' + tr('Invited', 'مدعو') + '</th>' +
+    '<th class="num">' + tr('Bidding Cycles Participated In', 'دورات شارك فيها') + '</th><th class="num">' + tr('Response', 'الاستجابة') + '</th>' +
+    '<th class="num">' + tr('Wins / awarded bid', 'الفوز / المرسى') + '</th><th>' + tr('Awarded value', 'القيمة المرساة') + '</th><th class="num">' + tr('Rel. price', 'السعر النسبي') + '</th></tr></thead><tbody>';
+  for (var i = 0; i < data.suppliers.length; i++) {
+    var supplier = data.suppliers[i];
+    var values = [];
+    for (var v = 0; v < supplier.awardedValue.length; v++) {
+      values.push(formatMoney(escapeHtml(supplier.awardedValue[v].currency), supplier.awardedValue[v].value));
     }
-    var item = {
-      name: line.name, type: 'line', symbol: 'circle', symbolSize: 12, smooth: 0.3, emphasis: { focus: 'series' }, data: points,
-      lineStyle: { width: 3.2, color: color, shadowBlur: 12, shadowColor: withAlpha(color, 0.35) },
-      itemStyle: { color: color, borderColor: cssValue('--rd-surface'), borderWidth: 2.5 }
-    };
-    if (data.positions.length === 1) {
-      item.areaStyle = { origin: 0, color: gradient(true, withAlpha(color, 0.22), withAlpha(color, 0.02)) };
-    }
-    if (i === 0) {
-      // Dashed line at 0% = exactly the cycle median.
-      item.markLine = {
-        silent: true, symbol: 'none', data: [{ yAxis: 0 }],
-        lineStyle: { color: cssValue('--rd-muted'), type: [6, 6], width: 1.6 },
-        label: { formatter: tr('bidding cycle median', 'وسيط دورة العطاء'), position: 'insideEndTop', color: cssValue('--rd-muted'), fontSize: 13.5, fontWeight: 600 }
-      };
-    }
-    series.push(item);
-  }
-
-  var options = chartBase();
-  var legend = chartLegend();
-  legend.top = 'middle';
-  legend.right = 4;
-  legend.orient = 'vertical';
-  options.legend = legend;
-  options.grid = { left: 14, right: '23%', top: 22, bottom: 14, containLabel: true };
-  options.tooltip.trigger = 'item';
-  options.tooltip.formatter = function (point) {
-    var position = point.data.position;
-    return '<b>' + escapeHtml(position.supplierName) + '</b><br>' + formatDate(position.date) + tr(' · round #', ' · الجولة #') + position.roundId +
-      '<br>' + tr('Offer ', 'العرض ') + formatMoney(escapeHtml(position.currency), position.total) + tr(' vs median ', ' مقابل الوسيط ') + formatMoney(escapeHtml(position.currency), position.median) +
-      '<br>' + tr('Position ', 'الموقع ') + formatSignedPercent(position.relative) + ' (' + position.comparable + tr(' comparable offers)', ' عروض قابلة للمقارنة)');
-  };
-  var xAxis = chartAxis();
-  xAxis.type = 'time';
-  var yAxis = chartAxis();
-  yAxis.type = 'value';
-  yAxis.name = tr('vs bidding cycle median', 'مقابل وسيط دورة العطاء');
-  yAxis.axisLabel = { color: cssValue('--rd-muted'), fontSize: 14, formatter: function (value) { return (value > 0 ? '+' : '') + value + '%'; } };
-  options.xAxis = xAxis;
-  options.yAxis = yAxis;
-  options.series = series;
-  chart.setOption(options, true);
-
-  chart.off('click');
-  chart.on('click', function (point) {
-    if (point.data && point.data.position) {
-      openSupplierDetails(point.data.position.supplierId);
-    }
-  });
-}
-
-// The "Table" link under a chart shows the same numbers as an accessible table (and hides it on the next click).
-function supplierChartTableHtml(name) {
-  var data = suppliersData;
-  var html = '';
-  if (name === 'landscape') {
-    html = '<table class="rd-table"><thead><tr><th>' + tr('Supplier', 'المورد') + '</th><th>' + tr('Category', 'الفئة') + '</th><th class="num">' + tr('Invited', 'مدعو') + '</th>' +
-      '<th class="num">' + tr('Bidding Cycles Participated In', 'دورات شارك فيها') + '</th><th class="num">' + tr('Response', 'الاستجابة') + '</th>' +
-      '<th class="num">' + tr('Wins / awarded bid', 'الفوز / المرسى') + '</th><th>' + tr('Awarded value', 'القيمة المرساة') + '</th><th class="num">' + tr('Rel. price', 'السعر النسبي') + '</th></tr></thead><tbody>';
-    for (var i = 0; i < data.suppliers.length; i++) {
-      var supplier = data.suppliers[i];
-      var values = [];
-      for (var v = 0; v < supplier.awardedValue.length; v++) {
-        values.push(formatMoney(escapeHtml(supplier.awardedValue[v].currency), supplier.awardedValue[v].value));
-      }
-      html += '<tr data-supplier-row-open="' + supplier.supplierId + '"><td>' + escapeHtml(supplier.name) + '</td><td>' + escapeHtml(supplier.category) + '</td>' +
-        '<td class="num">' + supplier.invitations + '</td><td class="num">' + supplier.participations + '</td><td class="num">' + formatPercent(supplier.participationRate) + '</td>' +
-        '<td class="num">' + supplier.wins + ' / ' + supplier.awardedTendersBid + '</td><td>' + (values.join(', ') || '—') + '</td><td class="num">' + formatSignedPercent(supplier.relativePrice) + '</td></tr>';
-    }
-    return html + '</tbody></table>';
-  }
-  html = '<table class="rd-table"><thead><tr><th>' + tr('Supplier', 'المورد') + '</th><th>' + tr('Date', 'التاريخ') + '</th><th>' + tr('Bidding Cycle ID', 'رقم الدورة') + '</th>' +
-    '<th class="num">' + tr('Offer', 'العرض') + '</th><th class="num">' + tr('Median', 'الوسيط') + '</th><th class="num">' + tr('Position', 'الموقع') + '</th></tr></thead><tbody>';
-  for (var j = 0; j < data.positionRows.length; j++) {
-    var row = data.positionRows[j];
-    html += '<tr data-supplier-row-open="' + row.supplierId + '"><td>' + escapeHtml(row.supplierName) + '</td><td>' + formatDate(row.date) + '</td><td>#' + row.roundId + '</td>' +
-      '<td class="num">' + formatMoney(escapeHtml(row.currency), row.total) + '</td><td class="num">' + formatMoney(escapeHtml(row.currency), row.median) + '</td><td class="num">' + formatSignedPercent(row.relative) + '</td></tr>';
+    html += '<tr data-supplier-row-open="' + supplier.supplierId + '"><td>' + escapeHtml(supplier.name) + '</td><td>' + escapeHtml(supplier.category) + '</td>' +
+      '<td class="num">' + supplier.invitations + '</td><td class="num">' + supplier.participations + '</td><td class="num">' + formatPercent(supplier.participationRate) + '</td>' +
+      '<td class="num">' + supplier.wins + ' / ' + supplier.awardedTendersBid + '</td><td>' + (values.join(', ') || '—') + '</td><td class="num">' + formatSignedPercent(supplier.relativePrice) + '</td></tr>';
   }
   return html + '</tbody></table>';
 }
@@ -1148,7 +1038,7 @@ function setupSuppliersEvents() {
         document.querySelector('.oi-explorer').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     } else if (tableButton && suppliersData !== null) {
-      toggleChartTable(tableButton, supplierChartTableHtml(tableButton.dataset.tableFor));
+      toggleChartTable(tableButton, landscapeTableHtml(suppliersData));
     }
   });
 
@@ -1184,20 +1074,6 @@ function setupSuppliersEvents() {
   document.getElementById('sup-compare-offers').addEventListener('click', function () {
     compareSuppliers(selectedSupplierId, comparison.b === selectedSupplierId ? null : comparison.b);
   });
-
-  // Insight tabs (click and arrow keys).
-  var insightButtons = document.querySelectorAll('[data-insight-tab]');
-  for (var i = 0; i < insightButtons.length; i++) {
-    insightButtons[i].addEventListener('click', function (event) { setInsightTab(event.currentTarget.dataset.insightTab); });
-    insightButtons[i].addEventListener('keydown', function (event) {
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        event.preventDefault();
-        var next = insightTab === 'positions' ? 'landscape' : 'positions';
-        setInsightTab(next);
-        document.querySelector('[data-insight-tab="' + next + '"]').focus();
-      }
-    });
-  }
 
   // Comparison drop-downs.
   document.getElementById('cmp-supplier-a').addEventListener('change', function (event) {

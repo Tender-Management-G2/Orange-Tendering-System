@@ -330,9 +330,9 @@
     var all = OA.allLessons();
     var i = all.indexOf(l);
     var pager = h('div.pager');
-    if (all[i - 1]) pager.appendChild(h('a', { href: '#/lesson/' + all[i - 1].id }, '<small>→ الدرس السابق</small>' + esc(all[i - 1].title)));
+    if (all[i - 1]) pager.appendChild(h('a', { href: '#/lesson/' + all[i - 1].id }, '<small>→ الدرس السابق</small>' + OA.bidi(esc(all[i - 1].title))));
     else pager.appendChild(h('span'));
-    if (all[i + 1]) pager.appendChild(h('a.next', { href: '#/lesson/' + all[i + 1].id }, '<small>الدرس التالي ←</small>' + esc(all[i + 1].title)));
+    if (all[i + 1]) pager.appendChild(h('a.next', { href: '#/lesson/' + all[i + 1].id }, '<small>الدرس التالي ←</small>' + OA.bidi(esc(all[i + 1].title))));
     root.appendChild(pager);
   };
 

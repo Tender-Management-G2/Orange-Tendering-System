@@ -53,7 +53,7 @@ body.so-shell.ws-shell[data-workspace-role] .ws-sidebar,
   border-right: 1px solid #00000033;
   color: #fff;
 }
-body.so-shell.ws-shell[data-workspace-role] .ws-sidebar-brand { padding: 26px 18px 30px 20px; min-height: 0; }
+body.so-shell.ws-shell[data-workspace-role] .ws-sidebar-brand { flex: none; padding: 26px 18px 30px 20px; min-height: 0; }
 body.so-shell.ws-shell[data-workspace-role] .ws-sidebar-brand .ws-brand { gap: 12px; font-size: 18px; font-weight: 400; line-height: 1.32; color: #fff; letter-spacing: -.2px; text-decoration: none; }
 body.so-shell.ws-shell[data-workspace-role] .ws-logo { width: 71px; height: 70px; font-size: 21px; font-family: Arial, sans-serif; padding: 0 4px 3px; }
 body.so-shell.ws-shell[data-workspace-role] .ws-sidebar > .ws-primary-nav { flex: 0 0 auto; overflow: visible; padding: 4px 12px 12px 10px; gap: 1px; }
